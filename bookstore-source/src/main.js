@@ -1851,7 +1851,8 @@ function setupScene() {
 
 // The home shot only uploads the objects in front of it. Warm the other walls
 // into a tiny linear target while the loading screen is still up.
-async function warmRoomViews() {
+async function warmRoomViews(markWarm) {
+  markWarm?.('start');
   const previous = renderer.getRenderTarget();
   const target = new THREE.WebGLRenderTarget(48,48,{type:THREE.HalfFloatType});
   const eye = new THREE.PerspectiveCamera(108,1,.02,60);
@@ -1859,17 +1860,21 @@ async function warmRoomViews() {
   try {
     renderer.setRenderTarget(target);
     await renderer.compileAsync(scene,eye);
+    markWarm?.('compiled');
+    let view = 0;
     for (const [x,z] of [[1,0],[0,1],[-1,0],[0,-1]]) {
       eye.lookAt(x,1.56,z);
       renderer.render(scene,eye);
       // Offscreen warm-up must finish even when presentation frames pause.
       await new Promise(resolve => setTimeout(resolve, 0));
+      markWarm?.('view-' + (++view));
     }
   } finally {
     renderer.setRenderTarget(previous);
     target.dispose();
     shadowCache?.invalidate();
   }
+  markWarm?.('restored');
 }
 
 function clampCameraInRoom() {
@@ -2131,11 +2136,17 @@ function onResize() {
 
 async function boot() {
   try {
+    const profileBoot = window.__studyBootProfile === true;
+    const markBoot = profileBoot
+      ? name => performance.mark('study-boot:' + name)
+      : () => {};
+    markBoot('setup-start');
     setupRenderer();
     setupScene();
     wireCanvas();
     wireUi();
     buildToc();
+    markBoot('setup-ready');
 
     const assets = window.__ASSETS__;
     if (!assets || !assets.pages || !assets.pages.length) throw new Error('未找到内嵌书籍素材');
@@ -2151,6 +2162,7 @@ async function boot() {
       coverTexture.anisotropy = maxAniso;
     }
     originalCover = coverTexture;
+    markBoot('cover-ready');
     setProgress(18, LOADING_STEPS[1]);
 
     const sources = assets.pages;
@@ -2160,7 +2172,10 @@ async function boot() {
     for(const [key,source]of Object.entries(assets.artworks||{})){
       const texture=await loader.loadAsync(source);texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=maxAniso;texture.name='masterwork:'+key;gallery[key]=texture;
     }
-    room = buildRoom(scene, { coverTexture, spineTexture: assets.spine, gallery, quality: APP.state.quality,reducedMotion:APP.state.reducedMotion });
+    markBoot('artwork-ready');
+    const markBuild = profileBoot ? name => performance.mark('study-room-build:' + name) : undefined;
+    room = buildRoom(scene, { coverTexture, spineTexture: assets.spine, gallery, quality: APP.state.quality,reducedMotion:APP.state.reducedMotion,markBuild });
+    markBoot('room-built');
     props = createInteractiveProps(scene,room);
     const sampleVolumes=[];room.root.traverse(o=>{if(o.userData.interaction?.startsWith('shelf-volume-'))sampleVolumes.push(o);});
     document.addEventListener('click',ev=>{
@@ -2185,6 +2200,7 @@ async function boot() {
     });
     makeWalker();
     setupMusic();
+    markBoot('props-ready');
     setProgress(84, LOADING_STEPS[4]);
 
     if (builtinBookmarkKey) {
@@ -2196,6 +2212,7 @@ async function boot() {
     const firstBook = prepareBook(sources, BUILTIN_LABELS, builtinPage);
     await firstBook.waitForVisible();
     activateBook(firstBook);
+    markBoot('book-ready');
     setupLivingRoom();
     if (__STUDY_COMPANION__) {
       studyCompanion=installStudyCompanion({
@@ -2212,6 +2229,7 @@ async function boot() {
       });
     }
     await scenery.ready;
+    markBoot('scenery-ready');
     shadowCache=createStableShadows(renderer,()=>[book?.group,book?.closedGroup,props?.cup,props?.arm,shelfInspection?.held]);
 
     try {
@@ -2245,16 +2263,21 @@ async function boot() {
     raycaster.far = 20;
     prepareInteractionBounds();
     setProgress(94,'正在准备四周的书架与灯光…');
-    await warmRoomViews();
+    markBoot('warm-start');
+    await warmRoomViews(profileBoot ? name => performance.mark('study-room-warm:' + name) : undefined);
+    markBoot('warm-ready');
     await titleFont;
     await document.fonts?.ready;
+    markBoot('fonts-ready');
     renderer.toneMappingExposure = APP.state.reducedMotion ? ROOM_EXPOSURE : 0;
     room.update(0, 0, APP.state.reducedMotion ? 1 : .4);
     fx.render(0);
+    markBoot('first-draw');
     setProgress(100, '欢迎来到山窗书屋');
     await new Promise((r) => setTimeout(r, 380));
 
     entryStarted = performance.now();
+    markBoot('entry');
     document.body.dataset.entry = 'ready';
     hideLoader();
 
@@ -2277,6 +2300,7 @@ async function boot() {
         renderer.domElement.style.cursor = 'grab';
         lastInteraction = performance.now();
         for (const id of ['#roomMenu','#roomTools','#btnRead','#quickViews']) $(id).inert = false;
+        markBoot('explore');
         const hint = $('#worldInteractionHint');
         hint.textContent = sharedEnvironment ? '共学房间已就绪' : '壁炉已经点好了';
         hint.hidden = false;
@@ -2348,8 +2372,14 @@ function tick() {
   elapsedTime += Math.min(rawDt, 0.1);
   const t = elapsedTime;
 
-  if (transition) updateTransition(animDt);
   const entryAge = entryStarted === null ? 1200 : now - entryStarted;
+  if (transition) {
+    // Let the intro finish on time after a slow frame without counting pre-entry work.
+    const transitionDt = APP.state.mode === 'intro' && entryStarted !== null
+      ? Math.min(rawDt, entryAge / 1000)
+      : animDt;
+    updateTransition(transitionDt);
+  }
   const fireRise = APP.state.reducedMotion ? 1 : .4 + .6 * THREE.MathUtils.smoothstep(entryAge, 0, 1200);
   renderer.toneMappingExposure = APP.state.reducedMotion
     ? ROOM_EXPOSURE : ROOM_EXPOSURE * THREE.MathUtils.smoothstep(entryAge, 0, 900);

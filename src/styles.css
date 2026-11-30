@@ -236,7 +236,11 @@ kbd {
 .formal-reading-entry { top: calc(68px + env(safe-area-inset-top)); }
 .formal-reading-entry svg { color: var(--brass); }
 @media (max-width: 720px) {
-  .formal-reading-entry { top: calc(27px + env(safe-area-inset-top)); }
+  .formal-reading-entry {
+    top: max(12px, env(safe-area-inset-top));
+    right: max(12px, env(safe-area-inset-right));
+    left: auto;
+  }
   .formal-shell:has(.formal-reading-entry) .formal-invite-entry { top: calc(180px + env(safe-area-inset-top)); }
 }
 .environment-controls { display: grid; gap: 8px; border-top: 1px solid var(--line); margin-top: 13px; padding-top: 12px; }

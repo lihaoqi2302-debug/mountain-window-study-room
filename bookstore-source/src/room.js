@@ -93,7 +93,7 @@ function glowSprite(texture, color, scale, opacity = 0.85) {
 /*  main build                                                         */
 /* ------------------------------------------------------------------ */
 
-export function buildRoom(scene, { coverTexture, quality = 'high', reducedMotion = false, gallery = {} }) {
+export function buildRoom(scene, { coverTexture, quality = 'high', reducedMotion = false, gallery = {}, markBuild }) {
   let reduceMotion=reducedMotion;
   const rnd = TX.mulberry32(20261115);
   const root = new THREE.Group();
@@ -105,6 +105,7 @@ export function buildRoom(scene, { coverTexture, quality = 'high', reducedMotion
   const _m4 = new THREE.Matrix4();
   const _v = new THREE.Vector3();
   const _sv = new THREE.Vector3();
+  markBuild?.('textures-start');
 
   /* ================================================================ */
   /*  textures                                                         */
@@ -118,7 +119,9 @@ export function buildRoom(scene, { coverTexture, quality = 'high', reducedMotion
   ];
   for (const t of rice) t.repeat.set(2.4, 1.3);
 
+  markBuild?.('walls-ready');
   const atlas = TX.spineAtlas({ quality });
+  markBuild?.('spines-ready');
   const finishes = createMaterialFinishes(quality);
   const botanicalMaterials=createBotanicalMaterials();
 
@@ -173,6 +176,7 @@ export function buildRoom(scene, { coverTexture, quality = 'high', reducedMotion
   textures.boucleNormal.repeat.set(5, 5);
   textures.leatherNormal.repeat.set(4, 4);
   textures.rugNormal.repeat.set(3, 2);
+  markBuild?.('textures-ready');
 
   /* ================================================================ */
   /*  materials                                                        */
@@ -603,6 +607,8 @@ export function buildRoom(scene, { coverTexture, quality = 'high', reducedMotion
     return s;
   };
 
+  markBuild?.('materials-ready');
+
   /* ================================================================ */
   /*  shell: floor, ceiling, walls, beams, skirting, door              */
   /* ================================================================ */
@@ -798,6 +804,8 @@ export function buildRoom(scene, { coverTexture, quality = 'high', reducedMotion
   };
   curtain(WIN_CZ - 1.06, 0.62, false);
   curtain(WIN_CZ + 1.04, 0.66, true);
+
+  markBuild?.('shell-ready');
 
   /* ================================================================ */
   /*  bookcases: back wall + both side walls, floor to ceiling          */
@@ -1308,6 +1316,8 @@ export function buildRoom(scene, { coverTexture, quality = 'high', reducedMotion
     fairy.add(fairyGlow);
   }
 
+  markBuild?.('shelves-ready');
+
   /* ================================================================ */
   /*  fireplace on the right wall                                      */
   /* ================================================================ */
@@ -1379,6 +1389,8 @@ export function buildRoom(scene, { coverTexture, quality = 'high', reducedMotion
   posterScope.put(M.cover, planeGeo(0.75, 1.07), { p: [0, 2.72, 0.045] });
   posterScope.flush();
 
+  markBuild?.('hearth-ready');
+
   /* ================================================================ */
   /*  rug: thick wool slab + fringe                                    */
   /* ================================================================ */
@@ -1417,6 +1429,7 @@ export function buildRoom(scene, { coverTexture, quality = 'high', reducedMotion
   /*  Oatmeal linen and saddle leather upholstery                      */
   /* ================================================================ */
 
+  markBuild?.('sofa-start');
   const sofaScope = scope('sofa', SOFA);
   {
     const S = sofaScope;
@@ -1473,6 +1486,7 @@ export function buildRoom(scene, { coverTexture, quality = 'high', reducedMotion
 
     S.flush();
   }
+  markBuild?.('sofa-ready');
 
   /* ================================================================ */
   /*  coffee table: walnut, brass inlay, tea, brass book stand         */
@@ -1730,6 +1744,8 @@ export function buildRoom(scene, { coverTexture, quality = 'high', reducedMotion
     }
   }
 
+  markBuild?.('seating-ready');
+
   /* ================================================================ */
   /*  contact shadows: one merged decal mesh, nothing floats          */
   /* ================================================================ */
@@ -1843,6 +1859,8 @@ export function buildRoom(scene, { coverTexture, quality = 'high', reducedMotion
   const throwBasket=scope('throw-basket',{x:-1.53,y:RUG.height,z:-2.0});
   buildWickerBasket(throwBasket,M,.207,.285,true);
   throwBasket.flush();
+
+  markBuild?.('decor-ready');
 
   /* ================================================================ */
   /*  pendant over the coffee table                                    */
@@ -2276,7 +2294,9 @@ export function buildRoom(scene, { coverTexture, quality = 'high', reducedMotion
   /*  return                                                           */
   /* ================================================================ */
 
+  markBuild?.('furnishings-ready');
   for(const S of scopes)S.flush();
+  markBuild?.('merge-ready');
 
   return {
     root,

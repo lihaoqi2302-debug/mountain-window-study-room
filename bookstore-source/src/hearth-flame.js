@@ -10,16 +10,29 @@ function flowTexture() {
       seed=(Math.imul(seed,1664525)+1013904223)>>>0;
       grid[i]=seed/4294967296;
     }
-    return {n,grid};
+    const lower = new Uint8Array(size);
+    const upper = new Uint8Array(size);
+    const weight = new Float64Array(size);
+    for (let i = 0; i < size; i++) {
+      const coordinate = i * n / size;
+      const cell = Math.floor(coordinate);
+      lower[i] = cell % n;
+      upper[i] = (cell + 1) % n;
+      weight[i] = THREE.MathUtils.smoothstep(coordinate - cell, 0, 1);
+    }
+    return {n,grid,lower,upper,weight};
   });
-  function sample({n,grid},x,y,z) {
-    const coords=[x,y,z].map(v=>v*n/size);
-    const [i,j,k]=coords.map(Math.floor);
-    const [u,v,w]=coords.map(t=>THREE.MathUtils.smoothstep(t-Math.floor(t),0,1));
-    const at=(a,b,c)=>grid[(a%n)+n*((b%n)+n*(c%n))];
-    const row=(b,c)=>THREE.MathUtils.lerp(at(i,b,c),at(i+1,b,c),u);
-    return THREE.MathUtils.lerp(THREE.MathUtils.lerp(row(j,k),row(j+1,k),v),
-      THREE.MathUtils.lerp(row(j,k+1),row(j+1,k+1),v),w);
+  const lerp = THREE.MathUtils.lerp;
+  function sample({n,grid,lower,upper,weight},x,y,z) {
+    const x0 = lower[x], x1 = upper[x];
+    const y0 = lower[y] * n, y1 = upper[y] * n;
+    const z0 = lower[z] * n * n, z1 = upper[z] * n * n;
+    const tx = weight[x], ty = weight[y], tz = weight[z];
+    const near = lerp(lerp(grid[x0+y0+z0], grid[x1+y0+z0], tx),
+      lerp(grid[x0+y1+z0], grid[x1+y1+z0], tx), ty);
+    const far = lerp(lerp(grid[x0+y0+z1], grid[x1+y0+z1], tx),
+      lerp(grid[x0+y1+z1], grid[x1+y1+z1], tx), ty);
+    return lerp(near, far, tz);
   }
   for(let z=0;z<size;z++)for(let y=0;y<size;y++)for(let x=0;x<size;x++){
     values[x+size*(y+size*z)]=Math.round(255*(.57*sample(lattices[0],x,y,z)

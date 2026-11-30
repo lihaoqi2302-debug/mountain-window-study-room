@@ -67,6 +67,55 @@ export function workLeather(geometry,width,height,depth,handled=false){
   return geometry;
 }
 
+// Each clearance ray stays at one x coordinate, so only triangles spanning
+// that coordinate can intersect it. Preserve triangle order within each bin.
+function drapeSurfaceLookup(geometries) {
+  const count = 32;
+  const surfaces = geometries.map(geometry => {
+    geometry.computeBoundingBox();
+    const min = geometry.boundingBox.min.x;
+    const max = geometry.boundingBox.max.x;
+    const scale = max > min ? count / (max - min) : 0;
+    const bucket = x => Math.max(0, Math.min(count - 1, Math.floor((x - min) * scale)));
+    const bins = Array.from({length: count}, () => []);
+    const positions = geometry.attributes.position;
+    const index = geometry.index;
+    for (let i = 0; i < (index?.count ?? positions.count); i += 3) {
+      const a = index ? index.getX(i) : i;
+      const b = index ? index.getX(i + 1) : i + 1;
+      const c = index ? index.getX(i + 2) : i + 2;
+      const ax = positions.getX(a), bx = positions.getX(b), cx = positions.getX(c);
+      const first = bucket(Math.min(ax, bx, cx));
+      const last = bucket(Math.max(ax, bx, cx));
+      for (let j = first; j <= last; j++) bins[j].push(a, b, c);
+    }
+    return {min, max, bucket, bins, positions};
+  });
+  const ray = new THREE.Ray();
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const hit = new THREE.Vector3(), nearest = new THREE.Vector3();
+  return (origin, direction) => {
+    ray.set(origin, direction);
+    let nearestDistance = Infinity;
+    for (const {min, max, bucket, bins, positions} of surfaces) {
+      if (origin.x < min || origin.x > max) continue;
+      const bin = bins[bucket(origin.x)];
+      for (let i = 0; i < bin.length; i += 3) {
+        a.fromBufferAttribute(positions, bin[i]);
+        b.fromBufferAttribute(positions, bin[i + 1]);
+        c.fromBufferAttribute(positions, bin[i + 2]);
+        if (!ray.intersectTriangle(a, b, c, false, hit)) continue;
+        const distance = origin.distanceToSquared(hit);
+        if (distance < nearestDistance) {
+          nearestDistance = distance;
+          nearest.copy(hit);
+        }
+      }
+    }
+    return nearestDistance < Infinity ? nearest : null;
+  };
+}
+
 // The fold path runs over the left third. Test the laid sections against
 // the built cushions once so the drape clears the dished seat and backrest.
 export function placeSeatThrow(scope, fabric, quality, surfaces) {
@@ -79,21 +128,16 @@ export function placeSeatThrow(scope, fabric, quality, surfaces) {
   const pos = mesh.attributes.position, uv = mesh.attributes.uv;
   const center = new THREE.Vector3(), tangent = new THREE.Vector3(), normal = new THREE.Vector3();
   const origin = new THREE.Vector3(), down=v(0,-1,0), towardBack=v(0,0,-1);
-  const ray = new THREE.Raycaster();
-  const hits=[];
-  const shell=new THREE.MeshBasicMaterial({side:THREE.DoubleSide});
-  const seat=surfaces.seat.map(geometry=>new THREE.Mesh(geometry,shell));
-  const back=surfaces.back.map(geometry=>new THREE.Mesh(geometry,shell));
-  const front=[...seat,new THREE.Mesh(surfaces.apron,shell)];
-  const clearance = (p,parts,isSeat) => {
+  const seat = drapeSurfaceLookup(surfaces.seat);
+  const back = drapeSurfaceLookup(surfaces.back);
+  const front = drapeSurfaceLookup([...surfaces.seat, surfaces.apron]);
+  const clearance = (p,findSurface,isSeat) => {
     const direction=isSeat?down:towardBack;
     origin.set(p.x,isSeat ? .75 : p.y,isSeat ? p.z : .65);
-    ray.set(origin,direction);
-    hits.length=0;
-    ray.intersectObjects(parts,false,hits);
-    if(!hits.length) return;
-    if(isSeat) p.y=Math.max(p.y,hits[0].point.y+.0046);
-    else p.z=Math.max(p.z,hits[0].point.z+.0046);
+    const hit = findSurface(origin, direction);
+    if (!hit) return;
+    if(isSeat) p.y=Math.max(p.y,hit.y+.0046);
+    else p.z=Math.max(p.z,hit.z+.0046);
   };
   const point = (u,t) => {
     path.getPoint(t,center);
@@ -151,7 +195,6 @@ export function placeSeatThrow(scope, fabric, quality, surfaces) {
     yarn.setAttribute('color',new THREE.BufferAttribute(tint,3));
     scope.put(fabric,yarn);
   }
-  shell.dispose();
 }
 
 function sculptedVase(scope, material, x,y,z, height, width) {

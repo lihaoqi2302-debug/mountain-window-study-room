@@ -957,24 +957,28 @@ export function plaidTexture({ size = 384 } = {}) {
 /*  Tileable value-noise helpers (normal maps / roughness maps)        */
 /* ------------------------------------------------------------------ */
 
-/* periodic value noise: sample(x,y) tiles seamlessly over `size` */
+/* Periodic value noise sampled on the integer normal-map grid. */
 function periodicField(size, cells, seed) {
   const rnd = mulberry32(seed);
   const g = new Float32Array(cells * cells);
   for (let i = 0; i < g.length; i++) g[i] = rnd();
+  // Both axes use the same lattice. Compute the wrapped indices and
+  // interpolation weights once per coordinate instead of once per texel.
+  const lower = new Uint32Array(Math.ceil(size));
+  const upper = new Uint32Array(lower.length);
+  const weight = new Float64Array(lower.length);
+  for (let axis = 0; axis < lower.length; axis++) {
+    const position = (axis / size) * cells;
+    const cell = Math.floor(position);
+    const fraction = position - cell;
+    lower[axis] = cell % cells;
+    upper[axis] = (lower[axis] + 1) % cells;
+    weight[axis] = fraction * fraction * (3 - 2 * fraction);
+  }
   return function sample(x, y) {
-    const fx = (x / size) * cells;
-    const fy = (y / size) * cells;
-    const x0 = Math.floor(fx);
-    const y0 = Math.floor(fy);
-    const tx = fx - x0;
-    const ty = fy - y0;
-    const sx = tx * tx * (3 - 2 * tx);
-    const sy = ty * ty * (3 - 2 * ty);
-    const i0 = ((x0 % cells) + cells) % cells;
-    const j0 = ((y0 % cells) + cells) % cells;
-    const i1 = (i0 + 1) % cells;
-    const j1 = (j0 + 1) % cells;
+    const sx = weight[x], sy = weight[y];
+    const i0 = lower[x], i1 = upper[x];
+    const j0 = lower[y], j1 = upper[y];
     const a = g[j0 * cells + i0];
     const b = g[j0 * cells + i1];
     const c = g[j1 * cells + i0];
