@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>山窗书屋 · 时间感预览</title>
+  <style>
+    :root {
+      --parchment: #f4e8cf;
+      --parchment-deep: #e8d7b7;
+      --gold: #c9a54b;
+      --gold-soft: #e0c77a;
+      --wood: #4a3520;
+      --wood-dark: #2f2113;
+      --ink: #2b2118;
+      --muted: #d8c59a;
+      color-scheme: light;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body { height: 100%; }
+
+    body {
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background: var(--parchment);
+      color: var(--ink);
+      font-family: "Noto Serif SC", "Songti SC", "SimSun", Georgia, serif;
+    }
+
+    header {
+      height: 64px;
+      flex: 0 0 64px;
+      display: flex;
+      align-items: center;
+      gap: clamp(6px, 1.2vw, 14px);
+      padding: 0 clamp(8px, 2vw, 20px);
+      background: linear-gradient(180deg, #5a4126 0%, var(--wood) 55%, var(--wood-dark) 100%);
+      border-bottom: 1px solid var(--gold);
+      box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+      color: var(--parchment);
+      overflow: hidden;
+    }
+
+    .field {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .field > span {
+      font-size: 11px;
+      line-height: 1;
+      letter-spacing: 0.08em;
+      color: var(--gold-soft);
+      white-space: nowrap;
+    }
+
+    select,
+    input[type="range"],
+    output {
+      font: inherit;
+    }
+
+    select {
+      min-width: 5.5em;
+      max-width: 10em;
+      padding: 4px 6px;
+      border: 1px solid var(--gold);
+      border-radius: 4px;
+      background: var(--parchment);
+      color: var(--ink);
+      font-size: 13px;
+      line-height: 1.2;
+      cursor: pointer;
+    }
+
+    .range {
+      flex: 0 1 280px;
+      min-width: 0;
+    }
+
+    input[type="range"] {
+      width: clamp(72px, 16vw, 200px);
+      min-width: 0;
+      accent-color: #ae905f;
+      cursor: pointer;
+    }
+
+    input[type="range"]:disabled,
+    select:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    #clock {
+      display: inline-block;
+      min-width: 4.5ch;
+      padding: 3px 7px;
+      border: 1px solid #8d6b43;
+      border-radius: 4px;
+      background: #513724;
+      color: #f3d9a4;
+      font-size: 13px;
+      line-height: 1.2;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+
+    #clock[hidden] { display: none; }
+
+    #state {
+      margin-left: auto;
+      min-width: 0;
+      max-width: 28ch;
+      overflow: hidden;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.2;
+      text-align: right;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    select:focus-visible,
+    input[type="range"]:focus-visible {
+      outline: 2px solid var(--gold-soft);
+      outline-offset: 2px;
+    }
+
+    main {
+      flex: 1 1 auto;
+      min-height: 0;
+      background: var(--parchment-deep);
+    }
+
+    iframe {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border: 0;
+      background: var(--parchment);
+    }
+
+    @media (max-width: 680px) {
+      header {
+        gap: 5px;
+        padding: 0 7px;
+      }
+
+      .field > span { font-size: 10px; }
+
+      select {
+        min-width: 4.5em;
+        padding: 3px 4px;
+        font-size: 11px;
+      }
+
+      input[type="range"] { width: clamp(56px, 14vw, 100px); }
+
+      .range { flex-basis: auto; }
+
+      #clock {
+        padding: 2px 4px;
+        font-size: 11px;
+      }
+
+      #state {
+        max-width: 12ch;
+        font-size: 10px;
+      }
+    }
+
+    @media (max-width: 430px) {
+      .field.mode > span,
+      .field.window > span { display: none; }
+      #state {
+        flex: none;
+        width: 8px;
+        height: 8px;
+        overflow: hidden;
+        border: 1px solid var(--muted);
+        border-radius: 50%;
+        text-indent: 100%;
+      }
+      #state[data-ready="true"] { background: var(--gold-soft); }
+    }
+
+    @media (pointer: coarse) {
+      #mode, #windowHour, #moment { min-height: 44px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <label class="field mode" for="mode">
+      <span>模式</span>
+      <select id="mode" aria-label="模式">
+        <option value="legacy">经典夜景</option>
+        <option value="auto">跟随时间（预览）</option>
+        <option value="dawn">固定 · 清晨</option>
+        <option value="morning">固定 · 上午</option>
+        <option value="afternoon">固定 · 午后</option>
+        <option value="dusk">固定 · 黄昏</option>
+        <option value="night">固定 · 夜晚</option>
+        <option value="late">固定 · 深夜</option>
+      </select>
+    </label>
+
+    <label class="field window" for="windowHour">
+      <span>时段起点</span>
+      <select id="windowHour" aria-label="过渡时段起点" disabled>
+        <option value="5">05:00 清晨</option>
+        <option value="8">08:00 上午</option>
+        <option value="12">12:00 午后</option>
+        <option value="17" selected>17:00 黄昏</option>
+        <option value="19">19:00 夜晚</option>
+        <option value="23">23:00 深夜</option>
+      </select>
+    </label>
+
+    <label class="field range" for="moment">
+      <span>20 分钟过渡</span>
+      <input id="moment" type="range" min="0" max="20" step="1" value="10" disabled>
+    </label>
+
+    <output id="clock" for="windowHour moment" aria-label="时刻" aria-live="polite" hidden></output>
+
+    <span id="state" role="status" aria-live="polite">加载书屋…</span>
+  </header>
+
+  <main>
+    <iframe id="scene" src="/bookstore/index.html" title="山窗书屋正式场景"></iframe>
+  </main>
+
+  <script type="module" src="/time-preview-controller.mjs"></script>
+</body>
+</html>
