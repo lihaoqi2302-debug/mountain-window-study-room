@@ -1692,6 +1692,7 @@ export function buildRoom(scene, { coverTexture, quality = 'high', reducedMotion
 
   const sideScope = scope('side-table', {...SIDE_TABLE,y:.02});
   const sideFeet=[];
+  let tableLight;
   {
     const S = sideScope;
     const lathe=(profile,segments=48)=>new THREE.LatheGeometry(profile.map(([r,y])=>new THREE.Vector2(r,y)),segments);
@@ -1721,7 +1722,7 @@ export function buildRoom(scene, { coverTexture, quality = 'high', reducedMotion
     smallLamp.put(M.brassDark, cylGeo(.006,.010,.16,12), {p:[0,.087,0]});
     addShadeDetail(smallLamp,M,.043,.083,.094,.201,.31);
     smallLamp.put(M.bulb, sphGeo(.016,12), {p:[0,.17,0]});
-    const tableLight = new THREE.PointLight(0xffc18c,.20,1.4,2);
+    tableLight = new THREE.PointLight(0xffc18c,.20,1.4,2);
     tableLight.position.set(0,.154,0);
     smallLamp.group.add(tableLight);
     smallLamp.flush();
@@ -2312,6 +2313,10 @@ export function buildRoom(scene, { coverTexture, quality = 'high', reducedMotion
     // extra references added by the art-direction pass
     lampSpot,
     lampCone,
+    lampGlow,
+    pendLight,
+    pendGlow,
+    tableLight,
     beamDust,
     steam,
     dust,

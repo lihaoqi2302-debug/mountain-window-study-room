@@ -19,6 +19,7 @@ import { configureStableRoomLighting, createStableShadows } from './stable-shado
 import { SEATS,createSeatLook } from './seating.js';
 import { SCENERY,createScenery,normalizeSceneryKey } from './scenery.js';
 import { installStudyCompanion } from './study-companion.js';
+import { createRoomTimeLighting } from './room-time-lighting.js';
 
 /* ================================================================== */
 /*  《地球 Online：一场轻盈的人生模拟》                                   */
@@ -125,7 +126,7 @@ let bookRestPose = null;
 const bookHeldPose = heldBookPose();
 let props, walker, music;
 let studyCompanion, sharedEnvironment, applySharedEnvironment;
-let scenery,seatLook,seatRestore,shadowCache;
+let scenery,seatLook,seatRestore,shadowCache,timeLighting;
 const walkInput = {};
 const walkKeys = {KeyW:'forward', ArrowUp:'forward', KeyS:'backward', ArrowDown:'backward',
   KeyA:'left', ArrowLeft:'left', KeyD:'right', ArrowRight:'right',
@@ -1376,6 +1377,9 @@ function toggleSceneryPanel(force){
 function setupLivingRoom(){
   room.sofa.userData.interaction='seat-sofa';room.armchair.userData.interaction='seat-armchair';
   scenery=createScenery(room,{scene,quality:APP.state.quality,reducedMotion:APP.state.reducedMotion});
+  let storage;
+  try { storage = window.localStorage; } catch {}
+  timeLighting = createRoomTimeLighting({ room, scene, renderer, select: $('#roomTimeMode'), storage });
   let scenerySelection=0;
   const reflectScenery=key=>document.querySelectorAll('[data-scenery]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.scenery===key)));
   const saveScenery=key=>{
@@ -2412,7 +2416,10 @@ function tick() {
 
   if (book) book.update(animDt);
   if (APP.state.pendingExit && !book?.isTurning()) exitReading();
-  if (room) room.update(t, dt, sharedEnvironment?.hearth===false ? 0 : fireRise * (APP.state.soundOn ? 1.15 : 1));
+  // Reading and shared rooms keep their original lighting. Scenery owns the base values.
+  const timeParams = !sharedEnvironment && !shelfInspection?.active && APP.state.mode === 'explore'
+    ? timeLighting?.sample(now, APP.state.reducedMotion) : null;
+  if (room) room.update(t, dt, sharedEnvironment?.hearth===false ? 0 : fireRise * (APP.state.soundOn ? 1.15 : 1) * (timeParams?.fire ?? 1));
   if (props) props.update(t,dt);
   shelfInspection?.update(dt);
   scenery?.update(dt);
@@ -2420,8 +2427,13 @@ function tick() {
   studyCompanion?.update(dt,now);
   if (signage && signage.update) signage.update(APP.state.reducedMotion ? 0 : t);
 
-  if (fx) fx.render(dt);
-  else renderer.render(scene, camera);
+  if (timeParams) timeLighting.apply(timeParams);
+  try {
+    if (fx) fx.render(dt);
+    else renderer.render(scene, camera);
+  } finally {
+    if (timeParams) timeLighting.restore();
+  }
 
   // 记录整帧真实开销，然后清零给下一帧
   const info = renderer.info;
