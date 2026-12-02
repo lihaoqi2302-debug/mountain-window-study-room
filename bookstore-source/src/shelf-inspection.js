@@ -36,7 +36,7 @@ export function createShelfInspection({scene,camera,controls,volumes,onTake,onRe
     const q=!reducedMotion&&(phase==='out'||phase==='return')?exitQ:phase==='insert'?homeQ:holdQuaternion;
     held.position.lerpVectors(from,end,k);held.quaternion.slerpQuaternions(fromQ,q,k);
     if(progress===1){
-      if(phase==='insert'){held.position.copy(origin);held.quaternion.copy(homeQ);homeParent.attach(held);held.position.copy(homePosition);held.quaternion.copy(homeRotation);panel.hidden=true;document.body.dataset.shelfInspection='false';held=null;phase='idle';controls.enabled=wasEnabled;onRestore();}
+      if(phase==='insert'){const returned=held;held.position.copy(origin);held.quaternion.copy(homeQ);homeParent.attach(held);held.position.copy(homePosition);held.quaternion.copy(homeRotation);panel.hidden=true;document.body.dataset.shelfInspection='false';held=null;phase='idle';controls.enabled=wasEnabled;onRestore(returned);}
       else {phase=phase==='out'?(reducedMotion?'held':'present'):phase==='return'?'insert':'held';if(reducedMotion&&phase==='held'){held.position.copy(holdPosition);held.quaternion.copy(holdQuaternion);}progress=0;from=held.position.clone();fromQ=held.quaternion.clone();if(phase==='held'&&returnRequested)putBack();}
     }
   }

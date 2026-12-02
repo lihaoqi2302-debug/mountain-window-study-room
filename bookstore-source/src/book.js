@@ -534,6 +534,7 @@ export function createBook(scene, pageSources, coverTexture, labels, {
   });
   closedMats.push(ribbonMat);
   const ribbon = new THREE.Mesh(new THREE.PlaneGeometry(0.0075, PAGE_H * 0.30, 1, 8), ribbonMat);
+  ribbon.name = 'book-ribbon';
   ribbon.rotation.x = -Math.PI / 2;
   ribbon.rotation.z = 0.04;
   ribbon.position.set(PAGE_W * 0.06, BLOCK_T / 2 + BOARD_T + 0.0016, -PAGE_H * 0.30);
@@ -1179,6 +1180,7 @@ export function createBook(scene, pageSources, coverTexture, labels, {
     group,
     turningSheet: sheet,
     closedGroup,
+    setBookmarkExtended(marked) { ribbon.position.z = -PAGE_H * (marked ? .39 : .30); },
     openGroup,
     closedPickMeshes: [frontBoard, block, spine],
     pickMeshes: [leftPage, rightPage],

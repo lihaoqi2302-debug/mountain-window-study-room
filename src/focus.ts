@@ -8,6 +8,7 @@ export type FocusTimer = {
   remaining: number | null
   notice: string
   today: { day: string; rounds: number; minutes: number }
+  totalMinutes?: number
 }
 
 export const localDay = (time: number) => {
@@ -16,7 +17,15 @@ export const localDay = (time: number) => {
 }
 export const initialFocus: FocusTimer = {
   phase: 'focus', focus: 25, rest: 5, endAt: null, remaining: null, notice: '',
-  today: { day: '', rounds: 0, minutes: 0 },
+  today: { day: '', rounds: 0, minutes: 0 }, totalMinutes: 0,
+}
+export function completedFocusMinutes(timer: FocusTimer) {
+  const saved = timer.totalMinutes ?? timer.today?.minutes
+  return typeof saved === 'number' && Number.isSafeInteger(saved) && saved >= 0 ? saved : 0
+}
+export function focusPlantGrowth(timer: FocusTimer) {
+  const total = completedFocusMinutes(timer)
+  return total < 600 ? 0 : .58 + .42 * Math.min(1, (total - 600) / 2400)
 }
 export function secondsLeft(timer: FocusTimer, now: number) {
   return Math.ceil((timer.endAt === null ? timer.remaining ?? timer[timer.phase] * 60_000

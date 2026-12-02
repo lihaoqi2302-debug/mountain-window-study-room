@@ -1,4 +1,5 @@
 import { createShelfInspection } from './shelf-inspection.js';
+import { createShelfMemory } from './shelf-memory.mjs';
 let shelfInspection;
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -1581,6 +1582,7 @@ function activateBook(candidate, nextImporter = null) {
   previous?.dispose?.();
   previousImporter?.dispose();
   bookRestPose = { position: book.group.position.clone(), quaternion: book.group.quaternion.clone() };
+  book.setBookmarkExtended(!APP.state.pdfMode && builtinPage > 0);
   book.onSpread(() => {
     const view = book.getView();
     if (APP.state.view !== view) {
@@ -1593,6 +1595,7 @@ function activateBook(candidate, nextImporter = null) {
     updateReadingHud();
     if (!APP.state.pdfMode) {
       builtinPage = book.getPages().active;
+      book.setBookmarkExtended(builtinPage > 0);
       if (builtinBookmarkKey && APP.state.mode === 'reading') {
         try { localStorage.setItem(builtinBookmarkKey, String(builtinPage)); } catch {}
       }
@@ -2207,6 +2210,9 @@ async function boot() {
     markBoot('room-built');
     props = createInteractiveProps(scene,room);
     const sampleVolumes=[];room.root.traverse(o=>{if(o.userData.interaction?.startsWith('shelf-volume-'))sampleVolumes.push(o);});
+    let shelfStorage;
+    try { shelfStorage = window.localStorage; } catch {}
+    const shelfMemory = createShelfMemory(sampleVolumes, shelfStorage);
     document.addEventListener('click',ev=>{
       if(shelfInspection?.active && !ev.target.closest('#shelfInspection') && ev.target.closest('button')){ev.preventDefault();ev.stopImmediatePropagation();showToast('请先把手中的书放回书架');}
     },true);
@@ -2214,7 +2220,7 @@ async function boot() {
       if(APP.state.locomotion==='walk')leaveWalk({announce:false});
       APP.state.tourOn=false;controls.autoRotate=false;$('#btnTour')?.classList.remove('is-active');$('#btnTour')?.setAttribute('aria-pressed','false');
       $('#worldInteractionHint').hidden=true;pointerDown.active=false;
-    },onRestore:()=>{pointerDown.active=false;}});
+    },onRestore:volume=>{pointerDown.active=false;shelfMemory.returned(volume);shadowCache?.invalidate();}});
     const sampleButton = $('#btnShelfSample');
     sampleButton.addEventListener('click',()=>{
       if(APP.state.mode!=='explore'||shelfInspection.active){showToast('请先回到书屋');return;}
@@ -2249,6 +2255,7 @@ async function boot() {
         getChapter:()=>APP.state.mode==='reading'&&!APP.state.pdfMode?chapterOfPage(book.getPages().active).key:null,
         updateReadingLayout:markRectDirty,
         setEnvironment:applySharedEnvironment,
+        setFocusPlant:growth=>{if(room.setFocusPlant(growth))shadowCache?.invalidate();},
         openEarth:()=>{if(!shelfInspection.active)APP.state.pdfMode?void restoreBuiltinBook():enterReading();},
         prepareGuide:()=>{
           if(APP.state.mode!=='explore'||shelfInspection.active)return false;

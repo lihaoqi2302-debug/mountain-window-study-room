@@ -45,7 +45,7 @@ function leafGeometry(length,width,variation){
  geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.computeVertexNormals();return geo;
 }
 
-export function createBotanicalPlant({scale=1,seed=41,materials,small=false,variant=0}={}){
+export function createBotanicalPlant({scale=1,seed=41,materials,small=false,variant=0,growing=false}={}){
  const root=new THREE.Group();root.name='plant';root.scale.setScalar(scale);const rnd=random(seed),M=materials;
  const r=small?.060:.22,h=small?.09:.34;
  const profile=[[0,0],[r*.73,0],[r*.79,.009],[r*.82,h*.1],[r*.96,h*.88],[r,h*.94],[r,h],[r*.91,h],[r*.88,h*.94],[r*.81,.023],[0,.023]].map(([x,y])=>new THREE.Vector2(x,y));
@@ -56,6 +56,7 @@ export function createBotanicalPlant({scale=1,seed=41,materials,small=false,vari
  // Potting mix: bark chips, stones and perlite embedded into the soil surface.
  const gritGeo=new THREE.IcosahedronGeometry(1,0);const dirt=new THREE.InstancedMesh(gritGeo,M.grit,small?45:180),o=new THREE.Object3D();
  for(let i=0;i<dirt.count;i++){const a=rnd()*Math.PI*2,rad=Math.sqrt(rnd())*r*.85,s=(small?.0011:.003)+rnd()*(small?.0015:.005);o.position.set(Math.cos(a)*rad,h-.004+rnd()*.003,Math.sin(a)*rad);o.rotation.set(rnd()*3,rnd()*3,rnd()*3);o.scale.set(s,s*.45,s*.7);o.updateMatrix();dirt.setMatrixAt(i,o.matrix);dirt.setColorAt(i,new THREE.Color().setHSL(.10,.12,.15+rnd()*.35));}dirt.castShadow=true;dirt.receiveShadow=true;root.add(dirt);
+ const foliage=growing?new THREE.Group():root;
  const trunks=small?3:3,leafCount=small?4:12;
  for(let branch=0;branch<trunks;branch++){
   const a=branch*2.4+seed*.1,reach=small?.16:.76+branch*.13;
@@ -63,20 +64,27 @@ export function createBotanicalPlant({scale=1,seed=41,materials,small=false,vari
   const curve=new THREE.CatmullRomCurve3([base,V(base.x*1.3,h+reach*.35+.015,base.z*1.3),V(tip.x*.9,h+reach*.75+.015,tip.z*.9),tip]);
   const trunkGeometry=new THREE.TubeGeometry(curve,28,small?.0017:.0065-branch*.0009,8,false),tp=trunkGeometry.attributes.position;
   for(let ring=0;ring<=28;ring++){const t=ring/28,center=curve.getPointAt(t);for(let k=0;k<=8;k++){const i=ring*9+k;tp.setXYZ(i,center.x+(tp.getX(i)-center.x)*(1-t*.68),center.y+(tp.getY(i)-center.y)*(1-t*.68),center.z+(tp.getZ(i)-center.z)*(1-t*.68));}}
-  trunkGeometry.computeVertexNormals();mesh(root,trunkGeometry,small?M.stem:M.bark);
+  trunkGeometry.computeVertexNormals();mesh(foliage,trunkGeometry,small?M.stem:M.bark);
   for(let j=0;j<leafCount;j++){
    const t=.17+j/(leafCount-1)*.81,origin=curve.getPoint(t),angle=a+j*2.399+(rnd()-.5)*.35;
    const radial=V(Math.cos(angle),0,Math.sin(angle));const stemLen=small?.019:.045+rnd()*.035;
    const leafBase=origin.clone().addScaledVector(radial,stemLen).add(V(0,stemLen*.4,0));
-   tube(root,[origin,origin.clone().lerp(leafBase,.5).add(V(0,stemLen*.12,0)),leafBase],small?.0007:.0013,M.stem,8);
+   tube(foliage,[origin,origin.clone().lerp(leafBase,.5).add(V(0,stemLen*.12,0)),leafBase],small?.0007:.0013,M.stem,8);
    const len=(small?.065:.18)*(0.8+rnd()*.45)*(j===leafCount-1?.72:1),width=len*(small?.55:.49);
-   const leaf=mesh(root,leafGeometry(len,width,rnd()),M.leaf);leaf.position.copy(leafBase);
+   const leaf=mesh(foliage,leafGeometry(len,width,rnd()),M.leaf);leaf.position.copy(leafBase);
    const direction=radial.clone().multiplyScalar(.85).add(V(0,.18+(t-.5)*.7,0)).normalize();
    leaf.quaternion.setFromUnitVectors(V(0,1,0),direction);leaf.rotateY((rnd()-.5)*.8);
    // Vein attached to the same curved midrib, never floating above the blade.
    const points=[];for(let k=0;k<=12;k++){const u=k/12;points.push(V(0,u*len,len*(.09*Math.sin(u*Math.PI)-.16*u*u*u)+.00025).applyQuaternion(leaf.quaternion).add(leafBase));}
-   mesh(root,new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points),12,small?.00012:.00032,3,false),M.vein);
+   mesh(foliage,new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points),12,small?.00012:.00032,3,false),M.vein);
   }
+ }
+ if(growing){
+  foliage.name='plant-foliage';
+  foliage.position.y=h-.01;
+  for(const part of foliage.children)part.position.y-=foliage.position.y;
+  batch(foliage);
+  root.add(foliage);
  }
  root.userData.craft='curved botanical leaves, branching petioles, hollow pot and soil';batch(root);return root;
 }

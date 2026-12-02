@@ -1826,6 +1826,22 @@ export function buildRoom(scene, { coverTexture, quality = 'high', reducedMotion
   buildPlant(ENTRY_PLANT.x,ENTRY_PLANT.z,.94,41);
   buildPlant(WINDOW_PLANT.x,WINDOW_PLANT.z,.85,55);
 
+  let focusPlant, focusFoliage, focusGrowth = 0;
+  function setFocusPlant(growth) {
+    if (growth === focusGrowth) return false;
+    focusGrowth = growth;
+    if (growth > 0 && !focusPlant) {
+      focusPlant = createBotanicalPlant({ materials: botanicalMaterials, small: true, seed: 83, growing: true });
+      focusPlant.name = 'window-focus-plant';
+      focusPlant.position.set(-4.00, .065, .86);
+      focusFoliage = focusPlant.getObjectByName('plant-foliage');
+      root.add(focusPlant);
+    }
+    focusPlant.visible = growth > 0;
+    if (growth > 0) focusFoliage.scale.setScalar(growth);
+    return true;
+  }
+
   /* ================================================================ */
   /*  door, coat rack, scarf, mat, wall print                          */
   /* ================================================================ */
@@ -2334,6 +2350,7 @@ export function buildRoom(scene, { coverTexture, quality = 'high', reducedMotion
     sky,
     windowPane,
     windowLight,
+    setFocusPlant,
     armchair:chairScope.group,
     setReducedMotion(value){reduceMotion=!!value;dust.visible=!reduceMotion;beamDust.visible=quality==='high'&&!reduceMotion;steam.visible=!reduceMotion;},
     dispose,

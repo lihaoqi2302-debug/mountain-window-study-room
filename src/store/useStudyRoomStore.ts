@@ -4,7 +4,7 @@ import { chatLimit, defaultEnvironment, mergeRecent, noteLimit, rememberRoom } f
 import type { Note, RoomEnvironment, RoomMessage } from '../studyContent'
 import { emptyDiagnostics, sameDiagnostics } from '../online/ice'
 import type { ConnectionDiagnostics } from '../online/ice'
-import { initialFocus, localDay } from '../focus'
+import { completedFocusMinutes, initialFocus, localDay } from '../focus'
 import type { FocusPresence, FocusTimer } from '../focus'
 
 export type Seat = 'sofa' | 'armchair' | 'desk'
@@ -89,6 +89,7 @@ export const useStudyRoomStore = create<StudyRoomState>()(
         return focus.phase === 'focus' ? { focus: {
           ...focus, endAt: null, remaining: null, phase: 'rest', notice: '专注完成。休息一会儿吧。',
           today: { day, rounds: today.rounds + 1, minutes: today.minutes + focus.focus },
+          totalMinutes: completedFocusMinutes(focus) + focus.focus,
         } } : { focus: { ...focus, endAt: null, remaining: null, phase: 'focus', notice: '休息结束。准备好再继续。' } }
       }),
       dismissFocusNotice: () => set(({ focus }) => ({ focus: { ...focus, notice: '' } })),

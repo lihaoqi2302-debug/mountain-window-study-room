@@ -4,6 +4,7 @@ import { BookOpen, Users, X } from 'lucide-react'
 import { ChapterNotes } from '../RoomCollaboration'
 import { chapterLabel } from '../studyContent'
 import { validPose } from '../online/roomSession'
+import { focusPlantGrowth } from '../focus'
 import { useStudyRoomStore } from '../store/useStudyRoomStore'
 
 const protocol = 'mountain-window/scene-2'
@@ -115,11 +116,14 @@ export default function FormalRoom({ controls, identity, reader, onSceneOverlay,
       const inRoom = roomId?.includes('~') && roomStatus !== 'connecting'
       send('environment', { value: inRoom ? environment : null })
     }
+    function sendPlant(growth: number) {
+      send('focus-plant', { growth })
+    }
     function receive(event: MessageEvent) {
       if (event.source !== frame.current?.contentWindow || event.origin !== location.origin
         || event.data?.protocol !== protocol) return
       const { type, pose, id } = event.data
-      if (type === 'ready') { sendPeers(); sendEnvironment() }
+      if (type === 'ready') { sendPeers(); sendEnvironment(); sendPlant(focusPlantGrowth(store.getState().focus)) }
       if (type === 'scene-panel' && typeof event.data.covered === 'boolean') {
         const overlay = { covered: event.data.covered, reading: event.data.reading === true }
         setSceneOverlay(overlay)
@@ -140,6 +144,9 @@ export default function FormalRoom({ controls, identity, reader, onSceneOverlay,
       if (next.peers !== previous.peers) sendPeers()
       if (next.environment !== previous.environment || next.roomId !== previous.roomId
         || next.roomStatus !== previous.roomStatus) sendEnvironment()
+      if (next.focus !== previous.focus && focusPlantGrowth(next.focus) !== focusPlantGrowth(previous.focus)) {
+        sendPlant(focusPlantGrowth(next.focus))
+      }
     })
     return () => {
       window.removeEventListener('message', receive)

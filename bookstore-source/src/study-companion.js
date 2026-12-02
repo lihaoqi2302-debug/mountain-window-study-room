@@ -93,7 +93,7 @@ function updateLabel(avatar, profile) {
   label.material.needsUpdate=true;
 }
 
-export function installStudyCompanion({ scene, room, getState, getWalker, getChapter, updateReadingLayout, setEnvironment, openEarth, prepareGuide }) {
+export function installStudyCompanion({ scene, room, getState, getWalker, getChapter, updateReadingLayout, setEnvironment, setFocusPlant, openEarth, prepareGuide }) {
   if (window.parent === window || !/^https?:$/.test(location.protocol)) return null;
   const target = location.origin;
   const send = (type, data = {}) => parent.postMessage({ protocol, type, ...data }, target);
@@ -157,6 +157,10 @@ export function installStudyCompanion({ scene, room, getState, getWalker, getCha
     } else if (data.type === 'environment') {
       const value=data.value;
       if(value===null||typeof value?.hearth==='boolean'&&['dusk','day','rain','snow'].includes(value.weather))setEnvironment(value);
+    } else if (data.type === 'focus-plant') {
+      if (typeof data.growth === 'number' && Number.isFinite(data.growth) && data.growth >= 0 && data.growth <= 1) {
+        setFocusPlant(data.growth);
+      }
     } else if (data.type === 'open-book') {
       if (data.id === earth) openEarth();
       else if (data.id === guide) openGuide();
