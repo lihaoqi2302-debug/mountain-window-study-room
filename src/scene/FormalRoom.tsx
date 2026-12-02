@@ -69,6 +69,7 @@ export default function FormalRoom({ controls, identity, reader, onSceneOverlay,
   const workReader = useRef<HTMLDialogElement>(null)
   const workReturn = useRef<ReturnFocus | null>(null)
   const [htmlWork, setHtmlWork] = useState<typeof publishedWorks[number] | null>(null)
+  const [htmlDocument, setHtmlDocument] = useState<{ url: string } | { error: true } | null>(null)
   const panelReturn = useRef<ReturnFocus | null>(null)
   const [chapter, setChapter] = useState<string | null>(null)
   const [panelOpen, setPanelOpen] = useState(false)
@@ -158,6 +159,31 @@ export default function FormalRoom({ controls, identity, reader, onSceneOverlay,
     }
   }, [onSceneOverlay])
 
+  useEffect(() => {
+    if (!htmlWork) return
+    // Fetch in the controlled document so the saved pack also works when the
+    // sandboxed iframe is given an opaque origin.
+    const controller = new AbortController()
+    let objectUrl: string | undefined
+    async function load(file: string) {
+      try {
+        const response = await fetch(new URL(`works/${file}`, document.baseURI), { signal: controller.signal })
+        if (!response.ok) throw new Error('Work unavailable')
+        const bytes = await response.arrayBuffer()
+        if (controller.signal.aborted) return
+        objectUrl = URL.createObjectURL(new Blob([bytes], { type: 'text/html;charset=utf-8' }))
+        setHtmlDocument({ url: objectUrl })
+      } catch {
+        if (!controller.signal.aborted) setHtmlDocument({ error: true })
+      }
+    }
+    void load(htmlWork.file)
+    return () => {
+      controller.abort()
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    }
+  }, [htmlWork])
+
   const openBook = (id: string) => {
     // A newly opened book owns its focus; do not compete with its entry handling.
     panelReturn.current = null
@@ -234,6 +260,7 @@ export default function FormalRoom({ controls, identity, reader, onSceneOverlay,
       <dialog className="published-reader" ref={workReader} aria-label={htmlWork?.title ?? '作品阅读器'}
         onKeyDown={handleDialogKeyDown} onKeyUp={handleDialogKeyUp} onClose={() => {
           setHtmlWork(null)
+          setHtmlDocument(null)
           const target = workReturn.current
           workReturn.current = null
           restoreFocus(target)
@@ -242,8 +269,11 @@ export default function FormalRoom({ controls, identity, reader, onSceneOverlay,
           <strong>{htmlWork?.title}</strong>
           <form method="dialog"><button type="submit" aria-label="关闭作品阅读器" autoFocus><X size={20} aria-hidden /></button></form>
         </header>
-        {htmlWork && <iframe src={new URL(`works/${htmlWork.file}`, document.baseURI).href}
-          title={htmlWork.title} sandbox="" referrerPolicy="no-referrer" />}
+        {htmlWork && (htmlDocument && 'url' in htmlDocument
+          ? <iframe src={htmlDocument.url} title={htmlWork.title} sandbox="" referrerPolicy="no-referrer" />
+          : <p className="published-reader-status" role="status">
+            {htmlDocument ? '书稿暂时无法打开。请检查网络，或先勾选保存「新作书架」扩展。' : '正在打开书稿…'}
+          </p>)}
       </dialog>
       {reader}
     </main>
