@@ -35,3 +35,11 @@ npm run test:release
 候选版 `60ca40d39162c693`。五本架上藏书在放回后各自留下 3 mm 的前移痕迹，最多 12 mm。读过《地球 Online》后，茶几上书本的丝带延展。累计完成 600 分钟专注后，窗台出现一盆小苗，后续仅枝叶生长。专注累计只保存在当前浏览器，早期版本仅保留了旧的当日记录，可从该记录接续。
 
 `node --test tests/time-of-day/shelf-memory.test.mjs` 通过存储容错、复位、重载和上限验证。`node tests/time-of-day/room-memory.mjs` 在正式构建验证五本藏书仍可检查、放回时原父组与朝向恢复、书签随实际翻页和重载恢复，以及专注和休息结算分别跨过或停留在 600 分钟门槛。600 分钟和 3,000 分钟的盆栽位姿、花盆尺度一致，只有枝叶尺寸变化。原始结果见 `test-results/room-memory/report.json`。生产构建、桌面和 390 px 时光回归及 10 项发布审计通过。
+
+## 首批节气陈设
+
+本地候选 `c5f2d6b4fea1aa1c`。立春窗台出现一枝迎春，冬至茶几出现一碗汤圆。展示区间为 UTC+8 的节气当天及之后两天。「窗外」面板可关闭节气陈设，偏好存本机。2026–2035 年的立春和冬至共 20 条日期已逐一核对。其他年份沿用日常陈设。 [香港天文台历年历表](https://www.hko.gov.hk/en/gts/time/conversion1_text.htm)
+
+`node --test tests/time-of-day/solar-terms.test.mjs` 验证日期边界。 `node tests/time-of-day/solar-term-room.mjs` 验证普通日无新模型分配、冬至出现及消退、减弱动态时关闭蒸汽、汤圆碗与桌上实体书的间距、迎春与专注绿植的间距，以及 390 px 断网新开和开关持久化。旧汤圆摆位未通过与实体书的包围盒检查，调整后通过。核心离线包比上一候选增加 3,203 B。部件由程序生成并复用书屋材质，测试使用桌面 Chromium 和 390 px 触控模拟。
+
+[回归证据](../../test-results/solar-term-decor/report.json) · [立春截图](../../test-results/solar-term-decor/spring-branch.png) · [冬至截图](../../test-results/solar-term-decor/winter-bowl.png)

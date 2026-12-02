@@ -1,4 +1,5 @@
 import { SOFA, TABLE, CHAIR, SIDE_TABLE, POUF, RECORD_CONSOLE, CUP, RUG, rugSurface } from './room-layout.js';
+import { createSolarTermProps } from './solar-term-props.js';
 import { placeSeatThrow, shadeSofaFabric, workLeather, buildEntryConsole, addFramedPrint, addMantelArrangement, addHearthTools, buildWickerBasket } from './room-accents.js';
 import { frontWelt, stuffedCushion, woodGrain, addShadeDetail, createWovenMat, addJoineryDetails, createPlankFloor, addReadingTableDetails, addMantelDetails } from './interior-craft.js';
 import { createBotanicalMaterials, createBotanicalPlant, createBentwoodRack } from './botanical-craft.js';
@@ -1647,6 +1648,7 @@ export function buildRoom(scene, { coverTexture, quality = 'high', reducedMotion
     steam.position.set(TABLE.x+CUP.x,TABLE.top+CUP.coasterHeight+.085,TABLE.z+CUP.z);
     root.add(steam);
   }
+  const termProps = createSolarTermProps(root, M, steam);
 
   /* ================================================================ */
   /*  armchair + side table                                            */
@@ -2351,8 +2353,9 @@ export function buildRoom(scene, { coverTexture, quality = 'high', reducedMotion
     windowPane,
     windowLight,
     setFocusPlant,
+    setSolarTerm(term) { return termProps.setTerm(term, reduceMotion); },
     armchair:chairScope.group,
-    setReducedMotion(value){reduceMotion=!!value;dust.visible=!reduceMotion;beamDust.visible=quality==='high'&&!reduceMotion;steam.visible=!reduceMotion;},
+    setReducedMotion(value){reduceMotion=!!value;dust.visible=!reduceMotion;beamDust.visible=quality==='high'&&!reduceMotion;steam.visible=!reduceMotion;termProps.setReducedMotion(reduceMotion);},
     dispose,
   };
 }

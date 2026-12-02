@@ -20,6 +20,7 @@ import { configureStableRoomLighting, createStableShadows } from './stable-shado
 import { SEATS,createSeatLook } from './seating.js';
 import { SCENERY,createScenery,normalizeSceneryKey } from './scenery.js';
 import { seasonalScenery } from './scenery-catalog.mjs';
+import { solarTermDecor } from './solar-terms.mjs';
 import { installStudyCompanion } from './study-companion.js';
 import { createRoomTimeLighting } from './room-time-lighting.js';
 
@@ -1421,9 +1422,26 @@ function setupLivingRoom(){
     saveScenery(followSeason ? 'season' : scenery.current ?? 'mountain');
     if (followSeason) refreshSeason(true);
   });
+  const termToggle = $('#roomSolarTermDecor');
+  const termPreference = 'sanctuary-solar-term-decor-v1';
+  try { termToggle.checked = storage?.getItem(termPreference) !== 'off'; } catch {}
+  const refreshTerm = () => {
+    const term = termToggle.checked ? solarTermDecor(new Date()) : null;
+    if (room.setSolarTerm(term)) shadowCache?.invalidate();
+  };
+  const refreshCalendar = () => {
+    if (document.hidden) return;
+    refreshSeason();
+    refreshTerm();
+  };
+  termToggle.addEventListener('change', () => {
+    try { storage?.setItem(termPreference, termToggle.checked ? 'on' : 'off'); } catch {}
+    refreshTerm();
+  });
+  refreshTerm();
   window.addEventListener('online', () => refreshSeason(true));
-  document.addEventListener('visibilitychange', () => refreshSeason());
-  window.setInterval(refreshSeason, 60_000);
+  document.addEventListener('visibilitychange', refreshCalendar);
+  window.setInterval(refreshCalendar, 60_000);
   void scenery.ready.then(()=>{if(!scenerySelection)reflectScenery(scenery.current);});
   if (__STUDY_COMPANION__) {
     const weatherScenery={dusk:'mountain',day:'forest',rain:'mountain',snow:'snow'};
