@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {canvasTexture, mulberry32} from './textures.js';
+import { TABLE_NOTEBOOK } from './room-layout.js';
 const V=(x,y,z)=>new THREE.Vector3(x,y,z);
 // A front-panel welt follows the physical cross section of the rounded padding.
 export function frontWelt(width,height,depth,radius,inset,thread){
@@ -170,9 +171,9 @@ export function createPlankFloor(width,depth){
 
 export function addReadingTableDetails(scope, materials, top, quality) {
   const {put} = scope;
-  const yaw = -.21;
+  const { x, z, yaw } = TABLE_NOTEBOOK;
   const angle = new THREE.Matrix4().makeRotationY(yaw);
-  const notebook = V(-.145, top, -.157);
+  const notebook = V(x, top, z);
   const place = (material, geometry, x,y,z) => {
     geometry.translate(x,y,z).applyMatrix4(angle).translate(...notebook);
     put(material,geometry);

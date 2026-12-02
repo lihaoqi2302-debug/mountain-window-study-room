@@ -79,6 +79,18 @@ try {
   await frame.waitForFunction(() => !window.__debug.room.root.getObjectByName('term-winter-steam').visible);
   await setDate(page, frame, '2026-12-25T00:00:00+08:00');
   assert.deepEqual((await inspect(frame)).visible, []);
+  await setDate(page, frame, '2027-08-08T12:00:00+08:00');
+  const autumn = await inspect(frame);
+  report.autumn = autumn;
+  assert.deepEqual(autumn.visible, ['term-autumn-leaf']);
+  assert.equal(autumn.scenery, initial.scenery);
+  const leaf = autumn.objects.find(object => object.name === 'term-autumn-leaf');
+  assert(leaf.min[0] > -.17 && leaf.max[0] < -.04, 'Leaf fits the notebook right page');
+  assert(leaf.min[2] >= -.55 && leaf.max[2] < -.42);
+  assert(leaf.min[1] > .375 && leaf.max[1] < .386);
+  await shot(page, frame, 'autumn-bookmark', [-.37, .78, -.15], [-.10, .38, -.50]);
+  await setDate(page, frame, '2027-08-11T00:00:00+08:00');
+  assert.deepEqual((await inspect(frame)).visible, []);
   await desktop.close();
 
   const mobile = await browser.newContext({ ...devices['iPhone 13'], reducedMotion: 'reduce' });

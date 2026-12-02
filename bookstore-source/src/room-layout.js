@@ -2,6 +2,7 @@
 const chairYaw = 2.08;
 export const SOFA = {x:0, y:.02, z:-1.724};
 export const TABLE = {x:0, y:.03, z:-.34, width:1.50, depth:.84, top:.357};
+export const TABLE_NOTEBOOK = {x:-.145, z:-.157, yaw:-.21};
 export const CUP = {x:-.425, z:.247, coasterHeight:.014};
 export const RUG = {x:-.41, z:-.48, width:4.60, depth:3.36, height:.034};
 export const CHAIR = {x:-2.40, y:.02, z:.71, yaw:chairYaw};

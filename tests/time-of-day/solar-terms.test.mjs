@@ -21,3 +21,11 @@ test('unsupported years and invalid dates keep the room undecorated', () => {
   assert.equal(solarTermDecor(new Date('2036-02-04T12:00:00+08:00')), null);
   assert.equal(solarTermDecor(new Date(NaN)), null);
 });
+
+test('Beginning of Autumn follows the year-specific UTC+8 date', () => {
+  assert.equal(solarTermDecor(new Date('2027-08-07T15:59:59.999Z')), null);
+  assert.equal(solarTermDecor(new Date('2027-08-07T16:00:00.000Z')), 'beginning-of-autumn');
+  assert.equal(solarTermDecor(new Date('2027-08-10T15:59:59.999Z')), 'beginning-of-autumn');
+  assert.equal(solarTermDecor(new Date('2027-08-10T16:00:00.000Z')), null);
+  assert.equal(solarTermDecor(new Date('2028-08-07T12:00:00+08:00')), 'beginning-of-autumn');
+});

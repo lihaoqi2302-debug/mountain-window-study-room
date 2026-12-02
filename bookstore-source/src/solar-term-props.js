@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TABLE } from './room-layout.js';
+import { TABLE, TABLE_NOTEBOOK } from './room-layout.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const matte = (color, roughness = .85) => new THREE.MeshStandardMaterial({ color, roughness });
@@ -50,6 +50,52 @@ function springBranch(materials) {
   return group;
 }
 
+function autumnLeaf() {
+  const group = new THREE.Group();
+  group.name = 'term-autumn-leaf';
+  const { x, z, yaw } = TABLE_NOTEBOOK;
+  group.position.set(TABLE.x + x, TABLE.top, TABLE.z + z);
+  group.rotation.y = yaw;
+  // The leaf sits on the curved right-hand page, with its stem toward the fold.
+  const bookmark = new THREE.Group();
+  bookmark.position.set(.048, .0234, .027);
+  bookmark.rotation.y = -.24;
+  group.add(bookmark);
+  const fan = new THREE.Shape();
+  fan.moveTo(0, 0);
+  fan.bezierCurveTo(-.008, .003, -.025, .016, -.030, .027);
+  fan.bezierCurveTo(-.035, .041, -.020, .052, -.007, .049);
+  fan.quadraticCurveTo(-.002, .048, 0, .039);
+  fan.quadraticCurveTo(.004, .052, .016, .051);
+  fan.bezierCurveTo(.032, .050, .034, .038, .028, .028);
+  fan.quadraticCurveTo(.018, .012, 0, 0);
+  const blade = new THREE.ShapeGeometry(fan, 10);
+  blade.rotateX(-Math.PI / 2);
+  const positions = blade.attributes.position;
+  const colors = [];
+  for (let i = 0; i < positions.count; i++) {
+    const width = positions.getX(i);
+    const tip = -positions.getZ(i) / .052;
+    positions.setY(i, .0016 * tip + .0007 * Math.sin(width * 102) * tip);
+    const color = new THREE.Color().setHSL(.10 + tip * .037, .60, .36 + tip * .17);
+    colors.push(color.r, color.g, color.b);
+  }
+  blade.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  blade.computeVertexNormals();
+  mesh(bookmark, blade, new THREE.MeshStandardMaterial({ vertexColors:true, side:THREE.DoubleSide, roughness:.9 }));
+  const veins = matte(0xb48a39);
+  for (const side of [-1, 1]) {
+    for (const [x, tip] of [[.008, -.035], [.015, -.034], [.021, -.030]]) {
+      const w = side * x;
+      const curve = new THREE.QuadraticBezierCurve3(V(0,.0004,0),V(w*.38,.001,tip*.63),V(w,.002,tip));
+      mesh(bookmark, new THREE.TubeGeometry(curve, 6, .00027, 4, false), veins);
+    }
+  }
+  const stem = new THREE.QuadraticBezierCurve3(V(0,.0004,0), V(-.002,.0007,.011), V(-.009,-.002,.020));
+  mesh(bookmark, new THREE.TubeGeometry(stem, 8, .00065, 5, false), veins);
+  return group;
+}
+
 function winterBowl(materials, cupSteam) {
   const group = new THREE.Group();
   group.name = 'term-winter-bowl';
@@ -93,6 +139,8 @@ export function createSolarTermProps(root, materials, cupSteam) {
         let group;
         if (term === 'winter-solstice') {
           ({ group, steam: winterSteam } = winterBowl(materials, cupSteam));
+        } else if (term === 'beginning-of-autumn') {
+          group = autumnLeaf();
         } else {
           group = springBranch(materials);
         }

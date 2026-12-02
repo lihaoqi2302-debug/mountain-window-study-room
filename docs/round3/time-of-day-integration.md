@@ -43,3 +43,5 @@ npm run test:release
 `node --test tests/time-of-day/solar-terms.test.mjs` 验证日期边界。 `node tests/time-of-day/solar-term-room.mjs` 验证普通日无新模型分配、冬至出现及消退、减弱动态时关闭蒸汽、汤圆碗与桌上实体书的间距、迎春与专注绿植的间距，以及 390 px 断网新开和开关持久化。旧汤圆摆位未通过与实体书的包围盒检查，调整后通过。核心离线包比上一候选增加 3,203 B。部件由程序生成并复用书屋材质，测试使用桌面 Chromium 和 390 px 触控模拟。
 
 [回归证据](../../test-results/solar-term-decor/report.json) · [立春截图](../../test-results/solar-term-decor/spring-branch.png) · [冬至截图](../../test-results/solar-term-decor/winter-bowl.png)
+
+立秋批次 `3b672b624413ff3f` 在茶几手记的右页加一片银杏叶。模型使用手记的同一个位置和朝向，沿用三日展示区间与节气陈设开关。已逐年核对 2026–2035 年立秋日期。日期单测 4/4，正式构建下立秋出现及消退、叶片边界和原有立春冬至回归通过，其中立春侧覆盖 390 px 断网重开。10 项发布审计通过。核心离线包增加 1,294 B。 [立秋截图](../../test-results/solar-term-decor/autumn-bookmark.png)
