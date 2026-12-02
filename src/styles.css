@@ -206,6 +206,24 @@ kbd {
 .formal-controls > header h1 { margin: 0; font-size: 18px; color: var(--brass); }
 .formal-controls > header button { display: grid; place-items: center; min-width: 44px; min-height: 44px; border: 1px solid var(--line); border-radius: 4px; }
 .formal-controls .panel + .panel { margin-top: 10px; }
+.published-works { margin-bottom: 10px; }
+.published-works summary { min-height: 32px; cursor: pointer; align-content: center; }
+.published-works .book-button { display: flex; align-items: center; width: 100%; gap: 8px; text-align: left; }
+.published-works svg, .published-works small { flex: none; }
+.published-works small { margin-left: auto; }
+.published-reader {
+  width: min(1020px, calc(100% - 16px)); height: calc(100% - 16px);
+  max-width: none; max-height: none; margin: auto; padding: 0;
+  background: #faf8f5; color: #2c2825; border: 1px solid #b9a88a; border-radius: 8px;
+}
+.published-reader[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.published-reader::backdrop { background: #171812aa; }
+.published-reader > header {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  padding: 0 12px; border-bottom: 1px solid #dfd3c0;
+}
+.published-reader button { display: grid; place-items: center; width: 44px; height: 44px; }
+.published-reader iframe { width: 100%; height: 100%; border: 0; }
 .formal-controls .section-head { flex-wrap: wrap; }
 .formal-controls .room-state { white-space: normal; }
 .formal-controls .room-state i, .formal-controls .button svg { flex: none; }

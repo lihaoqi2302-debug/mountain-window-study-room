@@ -2,7 +2,11 @@
 
 [打开公网正式版](https://lihaoqi2302-debug.github.io/mountain-window-study-room/)
 
-山窗书屋是一个可以单独阅读，也能邀请好友走动、入座、共读和聊天的 3D 空间。公网版保留精修山窗、壁炉、暖燕麦沙发和后墙的五本可拿取藏书。《地球 Online》开放前 6 页试读与完整目录。雨声和炉火声由浏览器合成，唱片机可以拖入或选取自己的音乐文件。
+山窗书屋是一个可以单独阅读，也能邀请好友走动、入座、共读和聊天的 3D 空间。公网版保留精修山窗、壁炉、暖燕麦沙发和后墙的五本可拿取藏书。雨声和炉火声由浏览器合成，唱片机可以拖入或选取自己的音乐文件。
+
+## 新作书架
+
+在公网书屋打开「共学 → 新作书架」，可以阅读《地球 Online》重建版（44 页）、《AI 实用入门完全指南》2026 版（31 页）、《ANSYS / ABAQUS 结构仿真核心教程》v3.0（242 页）和《本科生速通攻略》轻量版（网页）。三份 PDF 使用书屋翻页器，轻量版保留原有网页排版。可在离线设置中单独保存四份书稿。原件见 [GitHub 作品发布页](https://github.com/lihaoqi2302-debug/mountain-window-study-room/releases/tag/works-2026-12-02)。
 
 ## 启动与构建
 
@@ -44,7 +48,7 @@
 | 书稿 | `manuscript: "trial"` 和 `trialPages: 6`，完整目录只开放试读页的跳转 | `manuscript: "complete"`，34 页 |
 | 声音 | `audio: "ambience"`，程序生成环境声、可导入本机音乐 | `audio: "local-record"`，本机源有默认唱片时可选保存 |
 
-如以后授权公开全部正文，可把公网配置的 `manuscript` 改为 `complete`，并提供已授权的 34 个 WebP 文件。缩窄范围时应在干净的发布源目录重新导出。当前 Git 公开源码仅含 6 页，完整场景源使用 `node scripts/export-public-source.mjs` 从相邻书屋导出白名单文件。发布校验拒绝媒体录音、原始 PDF、内嵌唱片或超过清单的书页。窗景和画作的许可与来源位于 `bookstore-source/assets/`。
+场景的内置书页使用 6 页试读缓存。新作书架按需加载 `published-works/` 中的授权原件，清单位于 `bookstore-source/src/published-works.json`，发布时校验文件名、大小和 SHA-256。发布校验拒绝额外原始 PDF、媒体录音、内嵌唱片或超出试读范围的 WebP 书页。窗景和画作的许可与来源位于 `bookstore-source/assets/`。
 
 Actions 在 `main` 更新后安装锁定依赖、检查 TypeScript，构建并审计 `dist-public/`，使用 GitHub Pages 发布。环境开关仅允许提供浏览器可见的 ICE URL，可选 TURN 发放服务独立部署。站点构建支持 GitHub Pages 项目子路径。
 
@@ -58,4 +62,4 @@ Actions 在 `main` 更新后安装锁定依赖、检查 TypeScript，构建并�
 
 已在桌面 Edge 验证真实指针锁定下的跳跃、移动和大幅转向，验证窄屏触摸布局、书页和藏书归位。已在独立浏览器会话用真实公共信令验证好友共学和音频引导，并模拟完全断网验证冷启动与本地 PDF。手机真机性能及校园网、手机流量的 TURN 强制中继仍须按部署环境验证。此前用户已确认好友通过临时公网邀请成功加入。
 
-项目代码采用 [MIT 许可](LICENSE)。依赖、字体、窗景和画作保留各自的许可。发布源码以外的本机书稿和唱片另有各自使用范围。
+项目代码采用 [MIT 许可](LICENSE)。新作书架的作品、依赖、字体、窗景和画作保留各自的权利。未发布的本机书稿和唱片另有各自使用范围。

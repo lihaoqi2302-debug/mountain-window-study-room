@@ -1,0 +1,34 @@
+[
+  {
+    "id": "earth-rebuilt",
+    "title": "地球 Online · 重建版",
+    "file": "earth-online-rebuilt.pdf",
+    "pages": 44,
+    "bytes": 5371030,
+    "sha256": "92ed31fdfc07db8969f1865be8c0a601f8121787932d71e77b4a0cc198901473"
+  },
+  {
+    "id": "ai-guide-2026",
+    "title": "AI 实用入门完全指南 · 2026 版",
+    "file": "ai-practical-guide-2026.pdf",
+    "pages": 31,
+    "bytes": 1410362,
+    "sha256": "025714d59a5070fdb7955afadf041cabcdc2e7afd4dc92beece647595a034b29"
+  },
+  {
+    "id": "structural-simulation",
+    "title": "ANSYS / ABAQUS 结构仿真核心教程 v3.0",
+    "file": "ansys-abaqus-structural-simulation-v3.pdf",
+    "pages": 242,
+    "bytes": 7137926,
+    "sha256": "707036d3d4763deecbccb24afc70c00ebca69d921cbdfa240fdc2df2db6c88e7"
+  },
+  {
+    "id": "undergrad-lite",
+    "title": "本科生速通攻略 · 轻量版",
+    "file": "undergraduate-fast-track-lite.html",
+    "pages": null,
+    "bytes": 138743,
+    "sha256": "433a26e868fc542589daca6305fba02f0ad05f763a35603b161fdb992f44aec8"
+  }
+]

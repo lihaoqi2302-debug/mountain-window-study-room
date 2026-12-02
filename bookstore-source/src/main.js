@@ -12,6 +12,7 @@ import { createPostFX } from './postfx.js';
 import { createAmbience } from './audio.js';
 import { addSignage } from './signage.js';
 import { createPdfImporter } from './pdfimport.js';
+import publishedWorks from './published-works.json';
 import { sampleBookTransfer, heldBookPose } from './book-motion.js';
 import { createWalker } from './walking.js';
 import { createInteractiveProps } from './interactive-props.js';
@@ -1715,16 +1716,16 @@ function showSelectedBook() {
   } else enterReading();
 }
 
-async function handlePdfFiles(files) {
-  const list = Array.from(files || []);
-  if (!list.length) return;
+async function handlePdfFiles(files, work = null) {
+  let list = Array.from(files || []);
+  if (!list.length && !work) return;
   if (!canReplaceBook()) {
     showToast('请等当前动作完成后再导入书稿',2500);return;
   }
   if (APP.state.locomotion==='walk')leaveWalk({announce:false});
   APP.state.importing=true;
   setDropOverlay(false);
-  showLoader('正在解析书稿…');
+  showLoader(work ? `正在加载《${work.title}》…` : '正在解析书稿…');
   let candidate;
   let failure;
   const mobile = APP.state.quality === 'low';
@@ -1736,6 +1737,18 @@ async function handlePdfFiles(files) {
     onProgress: (pct, label) => setProgress(Math.min(70, pct), label),
   });
   try {
+    if (work) {
+      let response;
+      try {
+        response = await fetch(new URL(`../works/${work.file}`, location.href), {
+          signal: AbortSignal.timeout(45000),
+        });
+      } catch {
+        throw new Error('书稿下载失败，请检查网络或先保存离线书稿');
+      }
+      if (!response.ok) throw new Error('书稿暂不可用，请稍后重试');
+      list = [new File([await response.blob()], work.file, { type: 'application/pdf' })];
+    }
     const meta = await reader.handleFiles(list);
     if (!meta?.count) throw failure ?? new Error('这本 PDF 里没有可显示的页面');
     setProgress(80, '正在准备首屏书页…');
@@ -1745,7 +1758,8 @@ async function handlePdfFiles(files) {
     activateBook(candidate, reader);
     showSelectedBook();
     setProgress(100, '书稿已就绪');
-    showToast(`已打开本地书稿 · ${meta.count} 页`);
+    showToast(`已打开${work ? `《${work.title}》` : '本地书稿'} · ${meta.count} 页`);
+    if (work) $('#btnToc').focus({ preventScroll: true });
   } catch (err) {
     if (book !== candidate) candidate?.dispose();
     if (importer !== reader) reader.dispose();
@@ -2275,6 +2289,10 @@ async function boot() {
         setEnvironment:applySharedEnvironment,
         setFocusPlant:growth=>{if(room.setFocusPlant(growth))shadowCache?.invalidate();},
         openEarth:()=>{if(!shelfInspection.active)APP.state.pdfMode?void restoreBuiltinBook():enterReading();},
+        openPublishedBook:id=>{
+          const work = publishedWorks.find(item => item.id === id && item.pages !== null);
+          if (work) void handlePdfFiles(null, work);
+        },
         prepareGuide:()=>{
           if(APP.state.mode!=='explore'||shelfInspection.active)return false;
           if(APP.state.locomotion==='walk')leaveWalk({announce:false});

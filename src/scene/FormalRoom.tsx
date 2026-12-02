@@ -6,6 +6,7 @@ import { chapterLabel } from '../studyContent'
 import { validPose } from '../online/roomSession'
 import { focusPlantGrowth } from '../focus'
 import { useStudyRoomStore } from '../store/useStudyRoomStore'
+import publishedWorks from '../../bookstore-source/src/published-works.json'
 
 const protocol = 'mountain-window/scene-2'
 const store = useStudyRoomStore
@@ -35,7 +36,7 @@ function handleDialogKeyDown(event: KeyboardEvent<HTMLDialogElement>) {
   }
   if (event.key !== 'Tab' || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return
   const panel = event.currentTarget
-  const stops = Array.from(panel.querySelectorAll<HTMLElement>('button, input, select, textarea, summary, a[href], [tabindex]'))
+  const stops = Array.from(panel.querySelectorAll<HTMLElement>('button, input, select, textarea, summary, a[href], iframe, [tabindex]'))
     .filter((element) => {
       const collapsed = element.closest('details:not([open])')
       return element.tabIndex >= 0 && isAvailable(element)
@@ -65,6 +66,9 @@ export default function FormalRoom({ controls, identity, reader, onSceneOverlay,
   const frame = useRef<HTMLIFrameElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const notes = useRef<HTMLDialogElement>(null)
+  const workReader = useRef<HTMLDialogElement>(null)
+  const workReturn = useRef<ReturnFocus | null>(null)
+  const [htmlWork, setHtmlWork] = useState<typeof publishedWorks[number] | null>(null)
   const panelReturn = useRef<ReturnFocus | null>(null)
   const [chapter, setChapter] = useState<string | null>(null)
   const [panelOpen, setPanelOpen] = useState(false)
@@ -161,6 +165,20 @@ export default function FormalRoom({ controls, identity, reader, onSceneOverlay,
     send('open-book', { id })
   }
 
+  function openPublishedWork(work: typeof publishedWorks[number]) {
+    if (work.pages !== null) {
+      panelReturn.current = null
+      dialog.current?.close()
+      send('open-published-book', { id: work.id })
+      return
+    }
+    workReturn.current = panelReturn.current
+    panelReturn.current = null
+    dialog.current?.close()
+    setHtmlWork(work)
+    workReader.current?.showModal()
+  }
+
   return (
     <main className="formal-shell">
       {inviteEntry && <section className="formal-invite-entry" aria-label="共学邀请">
@@ -187,6 +205,16 @@ export default function FormalRoom({ controls, identity, reader, onSceneOverlay,
           <h1 id="companion-heading">山窗共学</h1>
           <form method="dialog"><button type="submit" aria-label="关闭共学面板" autoFocus><X size={20} aria-hidden /></button></form>
         </header>
+        {import.meta.env.MODE === 'public' && <details className="panel published-works">
+          <summary>新作书架</summary>
+          {publishedWorks.map((work) => (
+            <button key={work.id} className="book-button" type="button" onClick={() => openPublishedWork(work)}>
+              <BookOpen size={16} aria-hidden />
+              <span>{work.title}</span>
+              <small>{work.pages === null ? '网页版' : `${work.pages} 页`}</small>
+            </button>
+          ))}
+        </details>}
         {controls}
         {identity}
         <section className="panel book-controls" aria-label="桌上的书">
@@ -202,6 +230,20 @@ export default function FormalRoom({ controls, identity, reader, onSceneOverlay,
           <form method="dialog"><button type="submit" aria-label="关闭章节便签" autoFocus><X size={20} aria-hidden /></button></form>
         </div>
         {chapter && <ChapterNotes key={chapter} book="earth-online" chapter={chapter} />}
+      </dialog>
+      <dialog className="published-reader" ref={workReader} aria-label={htmlWork?.title ?? '作品阅读器'}
+        onKeyDown={handleDialogKeyDown} onKeyUp={handleDialogKeyUp} onClose={() => {
+          setHtmlWork(null)
+          const target = workReturn.current
+          workReturn.current = null
+          restoreFocus(target)
+        }}>
+        <header>
+          <strong>{htmlWork?.title}</strong>
+          <form method="dialog"><button type="submit" aria-label="关闭作品阅读器" autoFocus><X size={20} aria-hidden /></button></form>
+        </header>
+        {htmlWork && <iframe src={new URL(`works/${htmlWork.file}`, document.baseURI).href}
+          title={htmlWork.title} sandbox="" referrerPolicy="no-referrer" />}
       </dialog>
       {reader}
     </main>

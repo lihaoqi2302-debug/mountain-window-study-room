@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { readFile, readdir } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -13,8 +14,16 @@ assert.equal(profile.audio, 'ambience', 'Public release must use generated ambie
 assert(Number.isInteger(profile.trialPages) && profile.trialPages > 0 && profile.trialPages < 34, 'Trial page count out of range')
 
 const files = (await readdir(out, { recursive: true })).map((file) => file.replaceAll('\\', '/'))
+const works = JSON.parse(await readFile(resolve(root, 'bookstore-source/src/published-works.json'), 'utf8'))
+const workPaths = new Set(works.map(({ file }) => `works/${file}`))
+assert.deepEqual(files.filter((file) => file.startsWith('works/')).sort(), [...workPaths].sort(), 'Unexpected or missing published work')
+for (const work of works) {
+  const content = await readFile(resolve(out, 'works', work.file))
+  assert.equal(content.length, work.bytes, `Published work size differs: ${work.file}`)
+  assert.equal(createHash('sha256').update(content).digest('hex'), work.sha256, `Published work checksum differs: ${work.file}`)
+}
 const banned = /\.(?:mp3|m4a|wav|flac|ogg|oga|opus|aac|webm|mp4|pdf)(?:$|[?#])/i
-assert(!files.some((file) => banned.test(file)), 'Recording or raw PDF in public site')
+assert(!files.some((file) => !workPaths.has(file) && banned.test(file)), 'Recording or raw PDF in public site')
 for (const file of files.filter((name) => /\.(?:html|js|mjs|json)$/i.test(name) && !/(?:^|\/)pdf-[\d.]+\//.test(name))) {
   const text = await readFile(resolve(out, file), 'utf8')
   assert(!/data:(?:audio\/|application\/pdf)|JVBERi0/.test(text), `Embedded audio or PDF in ${file}`)
@@ -43,6 +52,7 @@ const extras = variants.flatMap(variant => expectedKeys.filter(key => key !== 'm
 assert.deepEqual([...scene.scenery].sort(), extras.sort(), 'Unexpected optional scenery files')
 assert(!scene.record.length && extras.every(path => !scene.core.includes(path)), 'Optional scenery or record in the core pack')
 const { revision, packs } = JSON.parse(await readFile(resolve(out, 'offline-manifest.json'), 'utf8'))
+assert.deepEqual(packs.works, { bytes: works.reduce((sum, work) => sum + work.bytes, 0), files: works.length })
 assert(!packs.record || !packs.record.files, 'Record pack in public offline manifest')
 const limit = Number(process.env.PUBLIC_CORE_LIMIT ?? 15_000_000)
 assert(packs.core.bytes < limit, `Core offline pack ${packs.core.bytes} B exceeds ${limit} B`)

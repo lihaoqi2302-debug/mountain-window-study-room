@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -34,6 +34,12 @@ try {
   })
   if (result.error) throw result.error
   if (result.status !== 0) throw new Error('Bookstore build failed')
+  if (name === 'public') {
+    const works = JSON.parse(readFileSync(resolve(embedded, 'src/published-works.json'), 'utf8'))
+    const directory = resolve(staging, 'works')
+    mkdirSync(directory)
+    for (const { file } of works) copyFileSync(resolve(root, 'published-works', file), resolve(directory, file))
+  }
   // Keep the previous output until the new one is in place.
   const old = `${target}.old`
   rmSync(old, { recursive: true, force: true })

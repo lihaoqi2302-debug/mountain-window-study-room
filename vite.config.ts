@@ -5,8 +5,9 @@ import { readFile, readdir, stat, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import publishedWorks from './bookstore-source/src/published-works.json'
 
-function offlineBundle(refinedScene: boolean): Plugin {
+function offlineBundle(refinedScene: boolean, publishWorks: boolean): Plugin {
   let config: ResolvedConfig
   return {
     name: 'study-room-offline',
@@ -30,6 +31,7 @@ function offlineBundle(refinedScene: boolean): Plugin {
           (groups[name] ??= []).push(...names.map((path) => 'bookstore/' + path))
         }
       }
+      if (publishWorks) groups.works = publishedWorks.map(({ file }) => 'works/' + file)
       const code = await readFile(new URL('./src/offline/worker.js', import.meta.url), 'utf8')
       const version = createHash('sha256').update(code)
       const packs: Record<string, { files: Array<{ path: string; bytes: number }>; bytes: number }> = {}
@@ -82,7 +84,7 @@ export default defineConfig(({ mode }) => {
   return ({
   base: './',
   publicDir: mode === 'formal' ? '.formal' : mode === 'public' ? '.public-room' : 'public',
-  plugins: [react(), tailwindcss(), offlineBundle(refinedScene), ...(mode === 'test' ? [testIceEndpoint()] : [])],
+  plugins: [react(), tailwindcss(), offlineBundle(refinedScene, mode === 'public'), ...(mode === 'test' ? [testIceEndpoint()] : [])],
   build: {
     outDir: mode === 'formal' ? 'dist-formal' : mode === 'public' ? 'dist-public' : 'dist',
     target: ['es2022', 'safari16.4', 'chrome110'],

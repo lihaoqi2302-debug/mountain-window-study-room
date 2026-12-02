@@ -3,7 +3,7 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { appendFile, cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { appendFile, chmod, cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -48,6 +48,13 @@ test('manuscript=complete 配置', () => expectFail(async (out, env) => {
   await writeFile(env.PUBLIC_PROFILE_FILE, JSON.stringify(profile))
 }, /trial manuscript/))
 test('原始 .pdf', () => expectFail((out) => writeFile(join(out, 'bookstore/manuscript.pdf'), '%PDF-1.7'), /raw PDF/))
+test('作品原件被替换', () => expectFail(async (out) => {
+  const file = join(out, 'works/earth-online-rebuilt.pdf')
+  const body = await readFile(file)
+  body[0] ^= 1
+  await chmod(file, 0o644)
+  await writeFile(file, body)
+}, /Published work checksum differs/))
 test('HTML 内嵌 data:application/pdf', () => expectFail((out) =>
   appendFile(join(out, 'index.html'), '<a href="data:application/pdf;base64,AAAA"></a>'), /Embedded audio or PDF/))
 test('.opus 唱片', () => expectFail((out) => writeFile(join(out, 'assets/record.opus'), 'x'), /Recording/))

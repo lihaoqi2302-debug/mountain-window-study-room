@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Download } from 'lucide-react'
 
-type PackName = 'core' | 'scenery' | 'record'
+type PackName = 'core' | 'scenery' | 'record' | 'works'
 type Status = 'available' | 'saving' | 'saved' | 'update' | 'failed' | 'unavailable'
 type Report = {
   status: Status
@@ -13,7 +13,7 @@ type Report = {
 }
 let registration: Promise<ServiceWorkerRegistration> | undefined
 
-const packLabels = { scenery: '四季与其他窗景', record: '默认唱片' } as const
+const packLabels = { scenery: '四季与其他窗景', record: '默认唱片', works: '新作书架（4 份）' } as const
 const mb = (bytes: number) => (bytes / 1000000).toFixed(1) + ' MB'
 
 async function request(command: 'status' | 'save' | 'clear', packs: PackName[],
@@ -88,7 +88,7 @@ export default function OfflineControls() {
   const { status, packs, savedRevision, revision } = report
   if (status === 'unavailable') return null
   const coreSaved = Boolean(packs?.core?.saved || status === 'saved')
-  const extra = (['scenery', 'record'] as const).filter((name) => packs?.[name])
+  const extra = (['scenery', 'record', 'works'] as const).filter((name) => packs?.[name])
   const savedBytes = Object.values(packs ?? {}).reduce((sum, pack) => sum + pack.savedBytes, 0)
   return (
     <div className="offline-controls">

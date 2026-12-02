@@ -153,7 +153,7 @@ self.addEventListener('message', (event) => {
       const saved = await savedPacks()
       // A failed upgrade can leave the current core and a previous revision's extension.
       // Keep migrating that saved extension until the current revision is complete.
-      const names = ['core', ...['scenery', 'record'].filter((name) =>
+      const names = ['core', ...['scenery', 'record', 'works'].filter((name) =>
         requested.includes(name) || saved.some((pack) => pack.pack === name))]
       await savePacks(names, notify)
     }, notify))
