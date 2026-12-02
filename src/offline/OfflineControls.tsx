@@ -13,7 +13,7 @@ type Report = {
 }
 let registration: Promise<ServiceWorkerRegistration> | undefined
 
-const packLabels = { scenery: '其余三套窗景', record: '默认唱片' } as const
+const packLabels = { scenery: '四季与其他窗景', record: '默认唱片' } as const
 const mb = (bytes: number) => (bytes / 1000000).toFixed(1) + ' MB'
 
 async function request(command: 'status' | 'save' | 'clear', packs: PackName[],

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
+import { seasonalScenery } from './scenery-catalog.mjs';
 
-export const SCENERY={mountain:'阿尔卑斯雪山',aurora:'极光夜空',forest:'晨雾松林',snow:'冬日雪林'};
+export const SCENERY={mountain:'阿尔卑斯雪山',aurora:'极光夜空',forest:'春 · 晨雾松林',snow:'冬 · 冬日雪林',summer:'夏 · 林间日光',autumn:'秋 · 金叶山林'};
 export const normalizeSceneryKey=key=>key==='night'?'mountain':key==='rain'?'aurora':key;
 // Photographed lat-long panoramas, embedded at build time. Attribution lives in assets/scenery.
 const PROFILES={
@@ -8,6 +9,8 @@ const PROFILES={
  aurora:{yaw:-.6,tilt:.98,brightness:.84,night:1,light:2.35,color:0x8f99bc,ibl:.23},
  forest:{yaw:1.15,brightness:.85,night:.16,light:4.5,color:0xb5c6bc,ibl:.27},
  snow:{yaw:-.55,brightness:.90,tint:0xe2edff,night:.26,light:4.6,color:0x9cb7d7,ibl:.26},
+ summer:{yaw:1.05,brightness:.81,tint:0xe2f0dd,night:.14,light:5.0,color:0xc5d4ac,ibl:.27},
+ autumn:{yaw:1.35,brightness:.80,tint:0xffe0b0,night:.24,light:4.8,color:0xe1ba88,ibl:.26},
 };
 
 export async function landscapeTexture(kind,quality='high'){
@@ -81,11 +84,19 @@ export function createScenery(room,{scene,quality='high',reducedMotion=false}={}
   }).catch(error=>{if(token===version){loading=false;queued=null;requested=pending||current;status.textContent='实景载入失败，请重试';sync();}throw error;});
   return activePromise;
  }
- let initial='mountain';try{const saved=normalizeSceneryKey(localStorage.getItem('sanctuary-scenery'));if(Object.hasOwn(SCENERY,saved))initial=saved;}catch{}
+ let initial='mountain';try{
+  const saved=normalizeSceneryKey(localStorage.getItem('sanctuary-scenery'));
+  if(saved==='season')initial=seasonalScenery(new Date());
+  else if(Object.hasOwn(SCENERY,saved))initial=saved;
+ }catch{}
  const ready=choose(initial).catch(async()=>{
   // A damaged panorama must never block entry to the room.
   if(initial!=='mountain') {
-   try { return await choose('mountain'); } catch {}
+   try {
+    const loaded = await choose('mountain');
+    if (loaded) status.textContent='所选窗景暂不可用，已显示阿尔卑斯雪山';
+    return loaded;
+   } catch {}
   }
   sky.visible=true;
   status.textContent='实景暂不可用，正在显示内置窗景';

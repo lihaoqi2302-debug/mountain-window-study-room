@@ -12,6 +12,7 @@ import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { SCENERY_FILES } from './src/scenery-catalog.mjs';
 
 // ---------------------------------------------------------------------------
 // 常量 / 路径（以 build.mjs 所在目录为项目根目录，支持从任意 cwd 调用）
@@ -267,11 +268,12 @@ async function collectAssets() {
   const scenery = {};
   const sceneryMobile = {};
   const sharp = COMPANION ? tools('sharp') : null;
-  for (const key of ['mountain','aurora','forest','snow']) {
-    const file = path.join(ASSETS_DIR,key === 'aurora' ? 'scenery' : 'display',key+'.webp');
+  for (const [key, source] of Object.entries(SCENERY_FILES)) {
+    const file = path.join(ASSETS_DIR, source);
     const buffer = await readWebp(file,'实景全景 '+key);
     const group = key === 'mountain' ? 'core' : 'scenery';
-    scenery[key] = await encode(key + '.webp', sharp
+    // The new seasonal photos already have transfer-ready desktop dimensions.
+    scenery[key] = await encode(key + '.webp', sharp && key !== 'summer' && key !== 'autumn'
       ? await sharp(buffer).resize({ width: 4608, withoutEnlargement: true }).webp({quality:86}).toBuffer()
       : buffer, group);
     if (sharp) sceneryMobile[key] = await encode(key + '-mobile.webp',

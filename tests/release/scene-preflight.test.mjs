@@ -50,7 +50,7 @@ test('valid public scene at a native absolute path with spaces', async (t) => {
   const f = await fixture(t)
   const report = await validateScene(f.base, f.source)
   assert.deepEqual({ pages: report.trialPages, images: report.imageCount, source: report.source },
-    { pages: 6, images: 14, source: 'bookstore-source' })
+    { pages: 6, images: 16, source: 'bookstore-source' })
 })
 
 test('check-only reports actual Git HEAD and rejects a different expected commit', async () => {

@@ -9,7 +9,10 @@ import { pathToFileURL, fileURLToPath } from 'node:url'
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const sceneFiles = {
   artworks: { 'starry-night': 'display/starry-night.webp', 'water-lilies': 'display/water-lilies.webp' },
-  scenery: { mountain: 'display/mountain.webp', forest: 'display/forest.webp', snow: 'display/snow.webp', aurora: 'scenery/aurora.webp' },
+  scenery: {
+    mountain: 'display/mountain.webp', forest: 'display/forest.webp', snow: 'display/snow.webp',
+    aurora: 'scenery/aurora.webp', summer: 'display/summer.webp', autumn: 'display/autumn.webp',
+  },
 }
 const hex = (value, length) => typeof value === 'string' && value.length === length && !/[^a-f0-9]/.test(value)
 const record = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -129,7 +132,13 @@ export async function validateScene(worktree, requestedSource) {
   const pkg = await json(resolve(source, 'package.json'))
   ensure(typeof pkg?.version === 'string' && pkg.version.trim(), 'bookstore-source/package.json: missing version')
   const src = await checked(source, 'src', true)
-  for (const entry of await readdir(src)) await checked(source, `src/${entry}`)
+  for (const entry of await readdir(src)) {
+    const path = `src/${entry}`
+    if (entry === 'time-of-day') {
+      const directory = await checked(source, path, true)
+      for (const name of await readdir(directory)) await checked(source, `${path}/${name}`)
+    } else await checked(source, path)
+  }
 
   // Source inventory, not an output filter. New inputs need review here and in the
   // existing builder; generated asset rules remain in check-public-release.mjs.

@@ -18,6 +18,7 @@ import { createLocalMusic } from './local-music.js';
 import { configureStableRoomLighting, createStableShadows } from './stable-shadows.js';
 import { SEATS,createSeatLook } from './seating.js';
 import { SCENERY,createScenery,normalizeSceneryKey } from './scenery.js';
+import { seasonalScenery } from './scenery-catalog.mjs';
 import { installStudyCompanion } from './study-companion.js';
 import { createRoomTimeLighting } from './room-time-lighting.js';
 
@@ -1381,28 +1382,48 @@ function setupLivingRoom(){
   try { storage = window.localStorage; } catch {}
   timeLighting = createRoomTimeLighting({ room, scene, renderer, select: $('#roomTimeMode'), storage });
   let scenerySelection=0;
+  const seasonToggle = $('#roomSeasonAuto');
+  let followSeason = false;
+  try { followSeason = storage?.getItem('sanctuary-scenery') === 'season'; } catch {}
+  seasonToggle.checked = followSeason;
+  let seasonTarget = seasonalScenery(new Date());
   const reflectScenery=key=>document.querySelectorAll('[data-scenery]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.scenery===key)));
   const saveScenery=key=>{
-    reflectScenery(key);
-    try {
-      if(key) localStorage.setItem('sanctuary-scenery',key);
-      else localStorage.removeItem('sanctuary-scenery');
-    } catch {}
+    try { storage?.setItem('sanctuary-scenery', key); } catch {}
   };
-  const select=async (key,persist=true)=>{
+  const select=async (key,manual=false)=>{
     key=normalizeSceneryKey(key);if(!Object.hasOwn(SCENERY,key))return;const request=++scenerySelection;
     try{
       await scenery.choose(key);if(request!==scenerySelection)return;
-      if(persist)saveScenery(scenery.current);
-      else reflectScenery(scenery.current);
-    }catch(error){if(request===scenerySelection){reflectScenery(scenery.current);showToast('窗景载入失败，请重试');}}
+      reflectScenery(scenery.current);
+      if (manual) {
+        followSeason = false;
+        seasonToggle.checked = false;
+        saveScenery(key);
+      }
+    }catch(error){if(request===scenerySelection){reflectScenery(scenery.current);showToast('窗景载入失败，离线时可使用已保存的窗景');}}
+  };
+  const refreshSeason = (force = false) => {
+    if (!followSeason || sharedEnvironment || document.hidden) return;
+    const key = seasonalScenery(new Date());
+    if (!force && key === seasonTarget) return;
+    seasonTarget = key;
+    void select(key);
   };
   $('#btnSit')?.addEventListener('click',()=>APP.state.locomotion==='seated'?standUp():sitDown('sofa'));
   const sceneryButton=$('#btnScenery');
   sceneryButton?.addEventListener('click',()=>{if(!sharedEnvironment)toggleSceneryPanel();});
   $('#sceneryClose')?.addEventListener('click',()=>toggleSceneryPanel(false));
-  document.querySelectorAll('[data-scenery]').forEach(button=>button.addEventListener('click',()=>select(button.dataset.scenery)));
-  void scenery.ready.then(()=>{if(!scenerySelection)saveScenery(scenery.current);});
+  document.querySelectorAll('[data-scenery]').forEach(button=>button.addEventListener('click',()=>select(button.dataset.scenery,true)));
+  seasonToggle.addEventListener('change', () => {
+    followSeason = seasonToggle.checked;
+    saveScenery(followSeason ? 'season' : scenery.current ?? 'mountain');
+    if (followSeason) refreshSeason(true);
+  });
+  window.addEventListener('online', () => refreshSeason(true));
+  document.addEventListener('visibilitychange', () => refreshSeason());
+  window.setInterval(refreshSeason, 60_000);
+  void scenery.ready.then(()=>{if(!scenerySelection)reflectScenery(scenery.current);});
   if (__STUDY_COMPANION__) {
     const weatherScenery={dusk:'mountain',day:'forest',rain:'mountain',snow:'snow'};
     let soloScenery;
@@ -1416,8 +1437,12 @@ function setupLivingRoom(){
       sceneryButton.disabled=!!value;
       sceneryButton.title=value?'窗景由房主在共学面板设置':'窗外景色';
       for(const button of document.querySelectorAll('[data-scenery]'))button.disabled=!!value;
+      seasonToggle.disabled = !!value;
       room.windowPane.uniforms.rain.value=Number(value?.weather==='rain');
-      if(previous?.weather!==value?.weather)void select(value?weatherScenery[value.weather]:soloScenery,false);
+      if(previous?.weather!==value?.weather) {
+        if (!value && followSeason) refreshSeason(true);
+        else void select(value?weatherScenery[value.weather]:soloScenery);
+      }
     };
   }
   const preference=window.matchMedia?.('(prefers-reduced-motion: reduce)');

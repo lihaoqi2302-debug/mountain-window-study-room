@@ -21,3 +21,11 @@ node --test tests/time-of-day/time-of-day.test.mjs tests/time-of-day/preview-lig
 node tests/time-of-day/room-integration.mjs
 npm run test:release
 ```
+
+## 四季窗景
+
+2026 年 12 月 2 日。本地构建 `43e63eb60957b474`。原有阿尔卑斯雪山和极光仍可选择，春与冬复用原有晨雾松林和冬日雪林。夏与秋采用两张新的 CC0 摄影全景，来源和校验值见 [素材记录](../../bookstore-source/assets/scenery/current-provenance.json)。
+
+「窗外」面板可手动选季节，或开启「跟随本地季节」。自动模式以设备本地月份按北半球划分，3、6、9、12 月为季节起点。默认进入经典雪山。新全景按需读取，390 px 模拟使用 1536 px 贴图。核心离线包 12,828,914 B，可选窗景包 10,848,642 B。核心包单独使用时，未能获取所选窗景会显示内置雪山并保留偏好。
+
+`node tests/time-of-day/seasonal-scenery.mjs` 验证了桌面首次进屋和打开面板均未请求新全景，快速切换时迟到的失败不会覆盖当前窗景，切换结束只保留一张运行时全景纹理。390 px 模拟覆盖断网回退、恢复连接、保存窗景扩展、断网重开以及模拟跨季月份变化。记录和样片位于 `test-results/seasonal-scenery/`。本轮验收使用桌面 Chromium，手机真机和公网未测。

@@ -32,5 +32,23 @@
     "source": "https://ambientcg.com/view?id=NightSkyHDRI004",
     "rights": "CC0",
     "embedded_sha256": "47d0bba837e026120d63a7aec66c4b61bd2e842a212027a57d2e501337edbd6a"
+  },
+  {
+    "mode": "summer",
+    "asset": "forest_slope",
+    "source": "https://polyhaven.com/a/forest_slope",
+    "authors": { "Andreas Mischok": "All" },
+    "license": "CC0",
+    "original_md5_verified": "e6fb0022bb9f216edc7b2dfb58f19f15",
+    "embedded_sha256": "c31a449ce2a7d65616ccfcac65795ec4cda52a02fb25face7fd1b145fec227fd"
+  },
+  {
+    "mode": "autumn",
+    "asset": "autumn_forest_01",
+    "source": "https://polyhaven.com/a/autumn_forest_01",
+    "authors": { "Andreas Mischok": "All" },
+    "license": "CC0",
+    "original_md5_verified": "950ec8ce8dea28794ed0f3f814ce47dd",
+    "embedded_sha256": "4d5269b2db2fd754b94e65e76e5ed1b901e4e66286690afc805ec8be86545830"
   }
 ]
