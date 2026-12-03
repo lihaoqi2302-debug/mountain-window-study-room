@@ -1589,7 +1589,7 @@ function prepareBook(sources, labels, initialPage = 0) {
   return candidate;
 }
 
-function activateBook(candidate, nextImporter = null) {
+function activateBook(candidate, nextImporter = null, publishedBookmarkKey = '') {
   const previous = book;
   const previousImporter = importer;
   book = candidate;
@@ -1612,12 +1612,14 @@ function activateBook(candidate, nextImporter = null) {
     }
     markFrameDirty();
     updateReadingHud();
+    const page = book.getPages().active;
     if (!APP.state.pdfMode) {
-      builtinPage = book.getPages().active;
+      builtinPage = page;
       book.setBookmarkExtended(builtinPage > 0);
-      if (builtinBookmarkKey && APP.state.mode === 'reading') {
-        try { localStorage.setItem(builtinBookmarkKey, String(builtinPage)); } catch {}
-      }
+    }
+    const bookmarkKey = APP.state.pdfMode ? publishedBookmarkKey : builtinBookmarkKey;
+    if (bookmarkKey && APP.state.mode === 'reading') {
+      try { localStorage.setItem(bookmarkKey, String(page)); } catch {}
     }
   });
   book.onTurn(() => {updateReadingHud();shadowCache?.invalidate();});
@@ -1751,11 +1753,19 @@ async function handlePdfFiles(files, work = null) {
     }
     const meta = await reader.handleFiles(list);
     if (!meta?.count) throw failure ?? new Error('这本 PDF 里没有可显示的页面');
-    setProgress(80, '正在准备首屏书页…');
+    const bookmarkKey = work ? `study-room-published-page:${work.id}:${work.sha256}` : '';
+    let initialPage = 0;
+    if (bookmarkKey) {
+      try {
+        const saved = Number(localStorage.getItem(bookmarkKey));
+        if (Number.isSafeInteger(saved) && saved >= 0 && saved < meta.count) initialPage = saved;
+      } catch {}
+    }
+    setProgress(80, initialPage ? `正在准备第 ${initialPage + 1} 页…` : '正在准备首屏书页…');
     const load = async (index, signal) => pdfPageTexture(await reader.renderPage(index, mobile ? 1.9 : 2.6, signal), edge);
-    candidate = prepareBook(Array(meta.count).fill(load), meta.labels);
-    if (!await candidate.waitForVisible()) throw new Error('首页加载失败，请重试。');
-    activateBook(candidate, reader);
+    candidate = prepareBook(Array(meta.count).fill(load), meta.labels, initialPage);
+    if (!await candidate.waitForVisible()) throw new Error('书页加载失败，请重试。');
+    activateBook(candidate, reader, bookmarkKey);
     showSelectedBook();
     setProgress(100, '书稿已就绪');
     showToast(`已打开${work ? `《${work.title}》` : '本地书稿'} · ${meta.count} 页`);

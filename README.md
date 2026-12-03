@@ -6,7 +6,7 @@
 
 ## 新作书架
 
-在公网书屋打开「共学 → 新作书架」，可以阅读《地球 Online》重建版（44 页）、《AI 实用入门完全指南》2026 版（31 页）、《ANSYS / ABAQUS 结构仿真核心教程》v3.0（242 页）和《本科生速通攻略》轻量版（网页）。三份 PDF 使用书屋翻页器，轻量版保留原有网页排版。可在离线设置中单独保存四份书稿。原件见 [GitHub 作品发布页](https://github.com/lihaoqi2302-debug/mountain-window-study-room/releases/tag/works-2026-12-02)。
+在公网书屋打开「共学 → 新作书架」，可以阅读《地球 Online》重建版（44 页）、《AI 实用入门完全指南》2026 版（31 页）、《ANSYS / ABAQUS 结构仿真核心教程》v3.0（242 页）和《本科生速通攻略》轻量版（网页）。三份 PDF 使用书屋翻页器，各自的续读页码保存在当前浏览器。轻量版保留原有网页排版。可在离线设置中单独保存四份书稿。原件见 [GitHub 作品发布页](https://github.com/lihaoqi2302-debug/mountain-window-study-room/releases/tag/works-2026-12-02)。
 
 ## 启动与构建
 
