@@ -93,7 +93,7 @@ function updateLabel(avatar, profile) {
   label.material.needsUpdate=true;
 }
 
-export function installStudyCompanion({ scene, room, getState, getWalker, getChapter, updateReadingLayout, setEnvironment, setFocusPlant, openEarth, openPublishedBook, prepareGuide }) {
+export function installStudyCompanion({ scene, room, getState, getWalker, getChapter, updateReadingLayout, setEnvironment, setFocusPlant, openEarth, publishedShelf, openPublishedBook, prepareGuide }) {
   if (window.parent === window || !/^https?:$/.test(location.protocol)) return null;
   const target = location.origin;
   const send = (type, data = {}) => parent.postMessage({ protocol, type, ...data }, target);
@@ -120,7 +120,19 @@ export function installStudyCompanion({ scene, room, getState, getWalker, getCha
     send(type,details);
   }
   request.addEventListener('click',()=>void reveal('panel'));
-  document.querySelector('#roomTools').append(request);
+  const roomTools = document.querySelector('#roomTools');
+  if (publishedShelf) {
+    const shelf = document.createElement('button');
+    shelf.id = 'btnPublishedShelf';
+    shelf.type = 'button';
+    shelf.className = 'chip';
+    shelf.setAttribute('aria-label', '新作书架');
+    shelf.setAttribute('aria-haspopup', 'dialog');
+    shelf.innerHTML = '<span class="chip__icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 6v14M3 5c4-1 6 0 9 2 3-2 5-3 9-2v13c-4-1-6 0-9 2-3-2-5-3-9-2Z"/></svg></span><span class="chip__label">书架</span>';
+    shelf.addEventListener('click', () => void reveal('published-shelf'));
+    roomTools.append(shelf);
+  }
+  roomTools.append(request);
   const noteButton=document.createElement('button');
   noteButton.id='btnStudyNotes';
   noteButton.type='button';
@@ -133,7 +145,6 @@ export function installStudyCompanion({ scene, room, getState, getWalker, getCha
   });
   document.querySelector('#readCameraTools').append(noteButton);
   const scenePanels = Array.from(document.querySelectorAll('#tocPanel, #musicPanel, #helpPanel, #sceneryPanel, #shelfInspection'));
-  const roomTools = document.querySelector('#roomTools');
   let covered, reading;
   function announcePanel(force = false) {
     const next = scenePanels.some((panel) => !panel.hidden) || roomTools.classList.contains('is-open');

@@ -7,9 +7,11 @@ import { validPose } from '../online/roomSession'
 import { focusPlantGrowth } from '../focus'
 import { useStudyRoomStore } from '../store/useStudyRoomStore'
 import publishedWorks from '../../bookstore-source/src/published-works.json'
+import { publishedBookmarkKey, readPublishedPage } from '../../bookstore-source/src/published-bookmark'
 
 const protocol = 'mountain-window/scene-2'
 const store = useStudyRoomStore
+const showPublishedShelf = import.meta.env.MODE === 'public'
 
 export type SceneOverlay = { covered: boolean; reading: boolean }
 
@@ -66,8 +68,11 @@ export default function FormalRoom({ controls, identity, reader, onSceneOverlay,
   const frame = useRef<HTMLIFrameElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const notes = useRef<HTMLDialogElement>(null)
+  const shelf = useRef<HTMLDialogElement>(null)
   const workReader = useRef<HTMLDialogElement>(null)
   const workReturn = useRef<ReturnFocus | null>(null)
+  const shelfReturn = useRef<ReturnFocus | null>(null)
+  const [bookmarks, setBookmarks] = useState<Record<string, number>>({})
   const [htmlWork, setHtmlWork] = useState<typeof publishedWorks[number] | null>(null)
   const [htmlDocument, setHtmlDocument] = useState<{ url: string } | { error: true } | null>(null)
   const panelReturn = useRef<ReturnFocus | null>(null)
@@ -95,17 +100,28 @@ export default function FormalRoom({ controls, identity, reader, onSceneOverlay,
     if (focusWithoutScroll(target.element)) return
     const child = frame.current?.contentDocument
     const alternatives = child?.body.dataset.mode === 'reading'
-      ? ['#btnCloseBook', '#btnToc'] : ['#roomMenu', '#btnStudyCompanions', '#btnRead']
+      ? ['#btnCloseBook', '#btnToc'] : ['#roomMenu', '#btnPublishedShelf', '#btnStudyCompanions', '#btnRead']
     for (const selector of alternatives) {
       if (focusWithoutScroll(child?.querySelector<HTMLElement>(selector) ?? null)) return
     }
     focusWithoutScroll(frame.current)
   }
 
+  function refreshBookmarks() {
+    const pages: Record<string, number> = {}
+    for (const work of publishedWorks) {
+      if (work.pages === null) continue
+      const page = readPublishedPage(publishedBookmarkKey(work), work.pages)
+      if (page !== null) pages[work.id] = page + 1
+    }
+    setBookmarks(pages)
+  }
+
   function openPanel(target: ReturnFocus | null) {
     const panel = dialog.current
     if (!panel || panel.open || notes.current?.open || panel.ownerDocument.querySelector('dialog:modal')) return
     panelReturn.current = target
+    if (showPublishedShelf) refreshBookmarks()
     panel.showModal()
     panel.scrollTop = 0
     setPanelOpen(true)
@@ -135,6 +151,12 @@ export default function FormalRoom({ controls, identity, reader, onSceneOverlay,
         onSceneOverlay(overlay)
       }
       if (type === 'panel') openPanel(sceneReturn('#btnStudyCompanions'))
+      if (type === 'published-shelf' && showPublishedShelf && shelf.current
+        && !document.querySelector('dialog:modal')) {
+        shelfReturn.current = sceneReturn('#btnPublishedShelf')
+        refreshBookmarks()
+        shelf.current.showModal()
+      }
       if (type === 'pose' && validPose(pose)) store.getState().setPose(pose)
       if (type === 'reading' && (id === 'earth-online' || id === null)) store.getState().setSceneBook(id)
       if (type === 'read-guide') store.getState().setOpenBook('undergrad-guide')
@@ -192,17 +214,29 @@ export default function FormalRoom({ controls, identity, reader, onSceneOverlay,
   }
 
   function openPublishedWork(work: typeof publishedWorks[number]) {
+    const fromShelf = shelf.current?.open
+    const returnTarget = fromShelf ? shelfReturn : panelReturn
+    const current = fromShelf ? shelf : dialog
+    workReturn.current = work.pages === null ? returnTarget.current : null
+    returnTarget.current = null
+    current.current?.close()
     if (work.pages !== null) {
-      panelReturn.current = null
-      dialog.current?.close()
       send('open-published-book', { id: work.id })
       return
     }
-    workReturn.current = panelReturn.current
-    panelReturn.current = null
-    dialog.current?.close()
     setHtmlWork(work)
     workReader.current?.showModal()
+  }
+
+  function publishedBookButtons() {
+    return publishedWorks.map((work) => (
+      <button key={work.id} className="book-button" type="button" onClick={() => openPublishedWork(work)}>
+        <BookOpen size={16} aria-hidden />
+        <span>{work.title}</span>
+        <small>{work.pages === null ? '网页版'
+          : bookmarks[work.id] ? `读到第 ${bookmarks[work.id]} 页` : `${work.pages} 页`}</small>
+      </button>
+    ))
   }
 
   return (
@@ -231,15 +265,9 @@ export default function FormalRoom({ controls, identity, reader, onSceneOverlay,
           <h1 id="companion-heading">山窗共学</h1>
           <form method="dialog"><button type="submit" aria-label="关闭共学面板" autoFocus><X size={20} aria-hidden /></button></form>
         </header>
-        {import.meta.env.MODE === 'public' && <details className="panel published-works">
+        {showPublishedShelf && <details className="panel published-works">
           <summary>新作书架</summary>
-          {publishedWorks.map((work) => (
-            <button key={work.id} className="book-button" type="button" onClick={() => openPublishedWork(work)}>
-              <BookOpen size={16} aria-hidden />
-              <span>{work.title}</span>
-              <small>{work.pages === null ? '网页版' : `${work.pages} 页`}</small>
-            </button>
-          ))}
+          {publishedBookButtons()}
         </details>}
         {controls}
         {identity}
@@ -249,6 +277,19 @@ export default function FormalRoom({ controls, identity, reader, onSceneOverlay,
           <button className="book-button" onClick={() => openBook('undergrad-guide')}><BookOpen size={16} aria-hidden /> 本科生速通指南</button>
         </section>
       </dialog>
+      {showPublishedShelf && <dialog className="formal-shelf" ref={shelf} aria-labelledby="published-shelf-heading"
+        onKeyDown={handleDialogKeyDown} onKeyUp={handleDialogKeyUp} onClose={() => {
+          if (shelf.current?.open) return
+          const target = shelfReturn.current
+          shelfReturn.current = null
+          restoreFocus(target)
+        }}>
+        <header>
+          <h1 id="published-shelf-heading">新作书架</h1>
+          <form method="dialog"><button type="submit" aria-label="关闭新作书架" autoFocus><X size={20} aria-hidden /></button></form>
+        </header>
+        <div className="panel published-works">{publishedBookButtons()}</div>
+      </dialog>}
       <dialog className="reader formal-notes" ref={notes} aria-label="《地球 Online》章节便签"
         onClose={() => setChapter(null)}>
         <div className="reader-head">

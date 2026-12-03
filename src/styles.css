@@ -193,7 +193,7 @@ kbd {
 
 .formal-shell { width: 100%; height: 100dvh; background: #171712; }
 .formal-shell > iframe { display: block; width: 100%; height: 100%; border: 0; }
-.formal-controls {
+:is(.formal-controls, .formal-shelf) {
   position: fixed; inset: 0 0 0 auto; margin: 0; height: 100dvh; max-height: 100dvh;
   width: min(350px, 100vw); max-width: 100vw; overflow: auto; overscroll-behavior: contain;
   padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
@@ -201,16 +201,16 @@ kbd {
   border: 1px solid var(--line); background: #23251f; color: var(--ink);
   overflow-wrap: anywhere;
 }
-.formal-controls::backdrop { background: #17181288; }
-.formal-controls > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
-.formal-controls > header h1 { margin: 0; font-size: 18px; color: var(--brass); }
-.formal-controls > header button { display: grid; place-items: center; min-width: 44px; min-height: 44px; border: 1px solid var(--line); border-radius: 4px; }
+:is(.formal-controls, .formal-shelf)::backdrop { background: #17181288; }
+:is(.formal-controls, .formal-shelf) > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+:is(.formal-controls, .formal-shelf) > header h1 { margin: 0; font-size: 18px; color: var(--brass); }
+:is(.formal-controls, .formal-shelf) > header button { display: grid; place-items: center; min-width: 44px; min-height: 44px; border: 1px solid var(--line); border-radius: 4px; }
 .formal-controls .panel + .panel { margin-top: 10px; }
 .published-works { margin-bottom: 10px; }
 .published-works summary { min-height: 32px; cursor: pointer; align-content: center; }
-.published-works .book-button { display: flex; align-items: center; width: 100%; gap: 8px; text-align: left; }
+.published-works .book-button { min-height: 44px; }
 .published-works svg, .published-works small { flex: none; }
-.published-works small { margin-left: auto; }
+.published-works small { margin-left: auto; white-space: nowrap; }
 .published-reader {
   width: min(1020px, calc(100% - 16px)); height: calc(100% - 16px);
   max-width: none; max-height: none; margin: auto; padding: 0;

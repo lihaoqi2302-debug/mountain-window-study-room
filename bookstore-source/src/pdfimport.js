@@ -25,6 +25,8 @@
  * @module pdfimport
  */
 
+import { readPdfOutline } from './pdf-outline.mjs';
+
 /* -------------------------------------------------------------------------- */
 /*  常量                                                                       */
 /* -------------------------------------------------------------------------- */
@@ -1182,6 +1184,7 @@ export function createPdfImporter({ onProgress, onError, onDemand = false, maxPa
 
   return {
     openDialog,
+    getDocumentOutline: () => state.doc ? readPdfOutline(state.doc) : Promise.resolve([]),
     handleFiles,
     attachDropZone,
     loadFromArrayBuffer,

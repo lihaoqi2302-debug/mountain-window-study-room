@@ -13,6 +13,7 @@ import { createAmbience } from './audio.js';
 import { addSignage } from './signage.js';
 import { createPdfImporter } from './pdfimport.js';
 import publishedWorks from './published-works.json';
+import { publishedBookmarkKey, readPublishedPage } from './published-bookmark.ts';
 import { sampleBookTransfer, heldBookPose } from './book-motion.js';
 import { createWalker } from './walking.js';
 import { createInteractiveProps } from './interactive-props.js';
@@ -678,15 +679,19 @@ function updateReadingHud() {
   }
 }
 
-function buildToc() {
+function buildToc(outline = []) {
   const panel = $('#tocPanel');
   if (!panel) return;
   const list = panel.querySelector('.toc-panel__list') || panel;
   list.innerHTML = '';
+  const hasOutline = outline.length > 0;
+  panel.classList.toggle('has-pdf-outline', hasOutline);
+  panel.querySelector('.toc-panel__title').textContent = hasOutline ? '章节目录' : '目录';
+  const entries = hasOutline ? outline : PAGES.map((title, page) => ({ title, page }));
   let lastChapter = null;
-  PAGES.forEach((label, i) => {
-    const chapter = chapterOfPage(i);
-    if (chapter !== lastChapter) {
+  entries.forEach(({ title: label, page: i, depth = 0 }) => {
+    const chapter = hasOutline ? null : chapterOfPage(i);
+    if (chapter && chapter !== lastChapter) {
       lastChapter = chapter;
       const head = document.createElement('div');
       head.className = 'toc-group';
@@ -697,6 +702,7 @@ function buildToc() {
     b.type = 'button';
     b.className = 'toc-item';
     b.dataset.page = String(i);
+    if (hasOutline) b.style.setProperty('--outline-indent', `${Math.min(depth, 3) * 8}px`);
     const locked = trialEdition() && i >= window.__ASSETS__.pages.length;
     if (locked) {
       b.setAttribute('aria-disabled', 'true');
@@ -1589,7 +1595,7 @@ function prepareBook(sources, labels, initialPage = 0) {
   return candidate;
 }
 
-function activateBook(candidate, nextImporter = null, publishedBookmarkKey = '') {
+function activateBook(candidate, nextImporter = null, bookmarkKey = '') {
   const previous = book;
   const previousImporter = importer;
   book = candidate;
@@ -1617,9 +1623,9 @@ function activateBook(candidate, nextImporter = null, publishedBookmarkKey = '')
       builtinPage = page;
       book.setBookmarkExtended(builtinPage > 0);
     }
-    const bookmarkKey = APP.state.pdfMode ? publishedBookmarkKey : builtinBookmarkKey;
-    if (bookmarkKey && APP.state.mode === 'reading') {
-      try { localStorage.setItem(bookmarkKey, String(page)); } catch {}
+    const key = APP.state.pdfMode ? bookmarkKey : builtinBookmarkKey;
+    if (key && APP.state.mode === 'reading') {
+      try { localStorage.setItem(key, String(page)); } catch {}
     }
   });
   book.onTurn(() => {updateReadingHud();shadowCache?.invalidate();});
@@ -1629,6 +1635,15 @@ function activateBook(candidate, nextImporter = null, publishedBookmarkKey = '')
   markFrameDirty();
   buildToc();
   updateReadingHud();
+  if (nextImporter) {
+    void nextImporter.getDocumentOutline().then((outline) => {
+      if (book !== candidate || !outline.length) return;
+      const restoreFocus = document.activeElement?.matches('#tocPanel .toc-item');
+      buildToc(outline);
+      updateReadingHud();
+      if (restoreFocus) ($('#tocPanel .toc-item.is-active') || $('#btnTocClose')).focus({ preventScroll: true });
+    }).catch(() => {});
+  }
 }
 
 function showLoader(text) {
@@ -1753,14 +1768,8 @@ async function handlePdfFiles(files, work = null) {
     }
     const meta = await reader.handleFiles(list);
     if (!meta?.count) throw failure ?? new Error('这本 PDF 里没有可显示的页面');
-    const bookmarkKey = work ? `study-room-published-page:${work.id}:${work.sha256}` : '';
-    let initialPage = 0;
-    if (bookmarkKey) {
-      try {
-        const saved = Number(localStorage.getItem(bookmarkKey));
-        if (Number.isSafeInteger(saved) && saved >= 0 && saved < meta.count) initialPage = saved;
-      } catch {}
-    }
+    const bookmarkKey = work ? publishedBookmarkKey(work) : '';
+    const initialPage = work ? readPublishedPage(bookmarkKey, meta.count) ?? 0 : 0;
     setProgress(80, initialPage ? `正在准备第 ${initialPage + 1} 页…` : '正在准备首屏书页…');
     const load = async (index, signal) => pdfPageTexture(await reader.renderPage(index, mobile ? 1.9 : 2.6, signal), edge);
     candidate = prepareBook(Array(meta.count).fill(load), meta.labels, initialPage);
@@ -2299,6 +2308,7 @@ async function boot() {
         setEnvironment:applySharedEnvironment,
         setFocusPlant:growth=>{if(room.setFocusPlant(growth))shadowCache?.invalidate();},
         openEarth:()=>{if(!shelfInspection.active)APP.state.pdfMode?void restoreBuiltinBook():enterReading();},
+        publishedShelf: window.__ASSETS__.edition?.trial === true,
         openPublishedBook:id=>{
           const work = publishedWorks.find(item => item.id === id && item.pages !== null);
           if (work) void handlePdfFiles(null, work);
