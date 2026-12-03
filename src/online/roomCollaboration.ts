@@ -1,12 +1,13 @@
 import type { Room } from 'trystero'
 import { useStudyRoomStore } from '../store/useStudyRoomStore'
-import { chatLimit, defaultEnvironment, noteLimit, validChat, validEnvironment, validNote } from '../studyContent'
-import type { Note, RoomEnvironment, RoomMessage } from '../studyContent'
+import { chatLimit, defaultEnvironment, noteLimit, randomId, validChat, validEnvironment, validNote } from '../studyContent'
+import type { ChatMessage, Note, RoomEnvironment } from '../studyContent'
+import { publishedPositionLabel, validPublishedPosition } from '../publishedReading'
 
 const store = useStudyRoomStore
 let active: {
   post: (note: Note) => void
-  chat: (message: RoomMessage) => void
+  chat: (message: ChatMessage) => void
   change: (environment: RoomEnvironment) => Promise<void>
 } | null = null
 
@@ -16,10 +17,19 @@ export function postRoomNote(note: Note) {
   return true
 }
 
-export function postRoomChat(message: RoomMessage) {
+export function postRoomChat(message: ChatMessage) {
   if (!active || !validChat(message)) return false
   active.chat(message)
   return true
+}
+
+export function shareReadingPosition(position: unknown) {
+  const { roomStatus, name } = store.getState()
+  if (roomStatus !== 'connected' || !validPublishedPosition(position)) return false
+  return postRoomChat({
+    id: randomId(), author: name, body: `分享阅读位置 · ${publishedPositionLabel(position)}`,
+    createdAt: Date.now(), reading: position,
+  })
 }
 
 export async function setRoomEnvironment(environment: RoomEnvironment) {
@@ -41,8 +51,8 @@ export function attachCollaboration(room: Room, id: string, host: boolean, owner
   })
   const snapshots = room.makeAction<null, Note[]>('note-history', { kind: 'request' })
   const comments = room.makeAction<Note>('note')
-  const chatHistory = room.makeAction<null, RoomMessage[]>('chat-history', { kind: 'request' })
-  const chat = room.makeAction<RoomMessage>('chat')
+  const chatHistory = room.makeAction<null, ChatMessage[]>('chat-history', { kind: 'request' })
+  const chat = room.makeAction<ChatMessage>('chat')
   const ownNotes = () => store.getState().roomNotes[id] ?? []
   const scope = { signal }
   const refreshHost = () => store.getState().setAuthority(host, host || Boolean(owner && room.getUsers()[owner]))
@@ -87,7 +97,7 @@ export function attachCollaboration(room: Room, id: string, host: boolean, owner
       store.getState().mergeRoomNotes(id, [note])
       void comments.send(note, { signal }).catch(() => {})
     },
-    chat(message: RoomMessage) {
+    chat(message: ChatMessage) {
       store.getState().mergeChat(id, [message])
       void chat.send(message, { signal }).catch(() => {})
     },

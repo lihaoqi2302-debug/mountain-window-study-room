@@ -1,4 +1,6 @@
 import books from './data/books.json'
+import { validPublishedPosition } from './publishedReading'
+import type { PublishedPosition } from './publishedReading'
 
 export const weatherLabels = { dusk: '暮蓝山窗', day: '白昼松林', rain: '雨夜', snow: '冬日雪林' }
 export const soundLabels = { quiet: '静音', rain: '雨声', fire: '炉火' }
@@ -13,6 +15,7 @@ export function validEnvironment(value: unknown): value is RoomEnvironment {
 }
 
 export type RoomMessage = { id: string; author: string; body: string; createdAt: number }
+export type ChatMessage = RoomMessage & { reading?: PublishedPosition }
 export type Note = RoomMessage & { book: string; chapter: string }
 export const noteLimit = 72
 export const noteLength = 180
@@ -43,8 +46,9 @@ export function validNote(value: unknown): value is Note {
   return typeof book === 'string' && typeof chapter === 'string' && Boolean(chapterLabel(book, chapter))
 }
 
-export function validChat(value: unknown): value is RoomMessage {
+export function validChat(value: unknown): value is ChatMessage {
   return validMessage(value, chatLength)
+    && (!('reading' in value) || validPublishedPosition(value.reading))
 }
 
 export function randomId() {

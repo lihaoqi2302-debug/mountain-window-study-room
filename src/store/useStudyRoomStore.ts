@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { chatLimit, defaultEnvironment, mergeRecent, noteLimit, rememberRoom } from '../studyContent'
-import type { Note, RoomEnvironment, RoomMessage } from '../studyContent'
+import type { ChatMessage, Note, RoomEnvironment } from '../studyContent'
 import { emptyDiagnostics, sameDiagnostics } from '../online/ice'
 import type { ConnectionDiagnostics } from '../online/ice'
 import { completedFocusMinutes, initialFocus, localDay } from '../focus'
@@ -11,7 +11,7 @@ export type Seat = 'sofa' | 'armchair' | 'desk'
 export type Pose = { x: number; y?: number; z: number; yaw: number; seat?: Seat }
 export const avatarColors = ['#b57a55', '#809384', '#788fa9', '#a67e91', '#c3a36b']
 export const activities = ['随意逛逛', '专注刷题中', '摸鱼发呆']
-export type Profile = { name: string; color: string; activity: string; book: string | null; focus?: FocusPresence }
+export type Profile = { name: string; color: string; activity: string; book: string | null; publishedBook?: string; focus?: FocusPresence }
 export type Peer = { pose: Pose | null; profile: Profile | null }
 export type RoomStatus = 'solo' | 'connecting' | 'waiting' | 'negotiating' | 'connected' | 'failed'
 
@@ -50,10 +50,10 @@ interface StudyRoomState {
   applyEnvironment: (environment: RoomEnvironment) => void
   localNotes: Note[]
   roomNotes: Record<string, Note[]>
-  chats: Record<string, RoomMessage[]>
+  chats: Record<string, ChatMessage[]>
   saveLocalNote: (note: Note) => void
   mergeRoomNotes: (id: string, notes: Note[]) => void
-  mergeChat: (id: string, messages: RoomMessage[]) => void
+  mergeChat: (id: string, messages: ChatMessage[]) => void
   peers: Record<string, Peer>
   resetRoom: (id: string | null, status: RoomStatus, message?: string) => void
   setRoomStatus: (status: RoomStatus, message?: string) => void

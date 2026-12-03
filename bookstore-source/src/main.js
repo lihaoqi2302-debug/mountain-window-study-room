@@ -126,6 +126,7 @@ const APP = {
 };
 
 let renderer, scene, camera, controls, fx, room, book, signage, amb, importer;
+let activePublishedWork = null;
 const lensTarget = new THREE.Vector3();
 let bookRestPose = null;
 const bookHeldPose = heldBookPose();
@@ -1595,11 +1596,13 @@ function prepareBook(sources, labels, initialPage = 0) {
   return candidate;
 }
 
-function activateBook(candidate, nextImporter = null, bookmarkKey = '') {
+function activateBook(candidate, nextImporter = null, publishedWork = null) {
   const previous = book;
   const previousImporter = importer;
   book = candidate;
   importer = nextImporter;
+  activePublishedWork = publishedWork;
+  const bookmarkKey = publishedWork ? publishedBookmarkKey(publishedWork) : '';
   APP.state.pdfMode = Boolean(importer);
   APP.state.view = book.getView();
   PAGES = book.labels;
@@ -1733,7 +1736,7 @@ function showSelectedBook() {
   } else enterReading();
 }
 
-async function handlePdfFiles(files, work = null) {
+async function handlePdfFiles(files, work = null, sharedPage = null) {
   let list = Array.from(files || []);
   if (!list.length && !work) return;
   if (!canReplaceBook()) {
@@ -1769,12 +1772,13 @@ async function handlePdfFiles(files, work = null) {
     const meta = await reader.handleFiles(list);
     if (!meta?.count) throw failure ?? new Error('这本 PDF 里没有可显示的页面');
     const bookmarkKey = work ? publishedBookmarkKey(work) : '';
-    const initialPage = work ? readPublishedPage(bookmarkKey, meta.count) ?? 0 : 0;
+    const initialPage = Number.isInteger(sharedPage) && sharedPage >= 1 && sharedPage <= meta.count
+      ? sharedPage - 1 : work ? readPublishedPage(bookmarkKey, meta.count) ?? 0 : 0;
     setProgress(80, initialPage ? `正在准备第 ${initialPage + 1} 页…` : '正在准备首屏书页…');
     const load = async (index, signal) => pdfPageTexture(await reader.renderPage(index, mobile ? 1.9 : 2.6, signal), edge);
     candidate = prepareBook(Array(meta.count).fill(load), meta.labels, initialPage);
     if (!await candidate.waitForVisible()) throw new Error('书页加载失败，请重试。');
-    activateBook(candidate, reader, bookmarkKey);
+    activateBook(candidate, reader, work);
     showSelectedBook();
     setProgress(100, '书稿已就绪');
     showToast(`已打开${work ? `《${work.title}》` : '本地书稿'} · ${meta.count} 页`);
@@ -2309,9 +2313,12 @@ async function boot() {
         setFocusPlant:growth=>{if(room.setFocusPlant(growth))shadowCache?.invalidate();},
         openEarth:()=>{if(!shelfInspection.active)APP.state.pdfMode?void restoreBuiltinBook():enterReading();},
         publishedShelf: window.__ASSETS__.edition?.trial === true,
-        openPublishedBook:id=>{
+        getPublishedBook:()=>activePublishedWork?.id ?? null,
+        getPublishedPosition:()=>APP.state.mode==='reading' && activePublishedWork
+          ? { book:activePublishedWork.id, page:book.getPages().active + 1 } : null,
+        openPublishedBook:(id,page)=>{
           const work = publishedWorks.find(item => item.id === id && item.pages !== null);
-          if (work) void handlePdfFiles(null, work);
+          if (work) void handlePdfFiles(null, work, page);
         },
         prepareGuide:()=>{
           if(APP.state.mode!=='explore'||shelfInspection.active)return false;

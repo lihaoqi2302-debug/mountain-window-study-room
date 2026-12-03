@@ -3,13 +3,15 @@ import type { FormEvent } from 'react'
 import { MessageCircle, Send } from 'lucide-react'
 import { postRoomChat } from './online/roomCollaboration'
 import { chatLength, randomId } from './studyContent'
-import type { RoomMessage } from './studyContent'
+import type { ChatMessage } from './studyContent'
+import { publishedPositionLabel, validPublishedPosition } from './publishedReading'
+import type { PublishedPosition } from './publishedReading'
 import { useStudyRoomStore } from './store/useStudyRoomStore'
 
-const empty: RoomMessage[] = []
+const empty: ChatMessage[] = []
 const time = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit' })
 
-export default function RoomChat() {
+export default function RoomChat({ openPosition }: { openPosition?: (position: PublishedPosition) => void }) {
   const roomId = useStudyRoomStore((state) => state.roomId)
   const status = useStudyRoomStore((state) => state.roomStatus)
   const messages = useStudyRoomStore((state) => roomId ? state.chats[roomId] ?? empty : empty)
@@ -51,12 +53,17 @@ export default function RoomChat() {
         const target = event.currentTarget
         if (target.clientHeight) followLatest.current = target.scrollHeight - target.scrollTop - target.clientHeight < 30
       }}>
-        {messages.length ? messages.map((message) => (
-          <article key={message.id}>
+        {messages.length ? messages.map((message) => {
+          const position = message.reading
+          return <article key={message.id}>
             <header><b>{message.author}</b><time dateTime={new Date(message.createdAt).toISOString()}>{time.format(message.createdAt)}</time></header>
-            <p>{message.body}</p>
+            {openPosition && validPublishedPosition(position) ? (
+              <button className="chat-position" type="button" onClick={() => openPosition(position)}>
+                打开阅读位置 · {publishedPositionLabel(position)}
+              </button>
+            ) : <p>{message.body}</p>}
           </article>
-        )) : <p className="chat-empty">留一句问候，或安静坐一会儿。</p>}
+        }) : <p className="chat-empty">留一句问候，或安静坐一会儿。</p>}
       </div>
       {canSend ? (
         <form onSubmit={send}>

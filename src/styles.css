@@ -222,7 +222,18 @@ kbd {
   display: flex; justify-content: space-between; align-items: center; gap: 12px;
   padding: 0 12px; border-bottom: 1px solid #dfd3c0;
 }
-.published-reader button { display: grid; place-items: center; width: 44px; height: 44px; }
+.published-reader > header button { display: grid; place-items: center; width: 44px; height: 44px; }
+.published-reader-content { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
+.published-reader-tools {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 12px;
+  border-bottom: 1px solid #dfd3c0; font-size: 13px;
+}
+.published-reader-tools :is(select, button) {
+  min-height: 44px; padding: 0 8px; border: 1px solid #c9b89d; border-radius: 4px; background: #f2ebe0;
+}
+.published-reader-tools select { flex: 1 1 160px; min-width: 0; max-width: 100%; }
+.published-reader-tools button:disabled { opacity: .55; }
+.reading-share { margin-bottom: 10px; }
 .published-reader iframe { width: 100%; height: 100%; border: 0; }
 .published-reader-status { padding: 16px; }
 .formal-controls .section-head { flex-wrap: wrap; }
@@ -285,6 +296,11 @@ kbd {
 .chat-log article header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px; color: var(--muted); font-size: 11px; }
 .chat-log article b { color: var(--brass); overflow-wrap: anywhere; }
 .chat-log article p { margin: 4px 0 0; overflow-wrap: anywhere; white-space: pre-wrap; font-size: 13px; }
+.chat-position {
+  min-height: 44px; padding: 4px 0; text-align: left; color: var(--brass);
+  font-size: 13px; overflow-wrap: anywhere;
+}
+.chat-position:hover, .chat-position:focus-visible { text-decoration: underline; }
 .chat-empty { color: var(--muted); font-size: 12px; margin: 0 0 9px; }
 .room-chat form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 5px; margin-top: 7px; }
 .room-chat textarea { width: 100%; min-height: 42px; padding: 6px; resize: vertical; background: #191c17; border: 1px solid var(--line); border-radius: 3px; font-size: 13px; }

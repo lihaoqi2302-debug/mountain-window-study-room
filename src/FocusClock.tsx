@@ -4,6 +4,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { clockLabel, localDay, presenceLabel, secondsLeft } from './focus'
 import { useStudyRoomStore as store } from './store/useStudyRoomStore'
 import books from './data/books.json'
+import { findPublishedWork } from './publishedReading'
 
 function useClock(active: boolean) {
   const [time, setTime] = useState(Date.now)
@@ -85,8 +86,8 @@ export function FocusClock({ covered }: { covered: boolean }) {
 export function FocusMembers() {
   const profiles = store(useShallow((state) => Object.values(state.peers).flatMap(({ profile }) => profile ? [profile] : [])))
   const now = useClock(profiles.some(({ focus }) => Boolean(focus)))
-  const lines = profiles.flatMap(({ name, book, focus }, index) => {
-    const title = books.find(({ id }) => id === book)?.title
+  const lines = profiles.flatMap(({ name, book, publishedBook, focus }, index) => {
+    const title = findPublishedWork(publishedBook)?.title ?? books.find(({ id }) => id === book)?.title
     const state = [presenceLabel(focus, now), title && `正在阅读《${title}》`].filter(Boolean).join(' · ')
     return state ? [{ key: index, name, state }] : []
   })

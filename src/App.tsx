@@ -16,6 +16,7 @@ import { FocusClock, FocusMembers } from './FocusClock'
 import { RoomAudioHint, RoomAudioProvider } from './RoomAudio'
 import { refinedScene } from './edition'
 import { activities, avatarColors, useStudyRoomStore } from './store/useStudyRoomStore'
+import type { PublishedPosition } from './publishedReading'
 
 const StudyScene = lazy(() => import('./scene/StudyScene'))
 const store = useStudyRoomStore
@@ -100,7 +101,7 @@ function TouchControls() {
   )
 }
 
-function RoomControls() {
+function RoomControls({ openPosition }: { openPosition?: (position: PublishedPosition) => void }) {
   const { roomId, roomStatus, roomMessage, count, diagnostics } = store(useShallow((state) => ({
     roomId: state.roomId,
     roomStatus: state.roomStatus,
@@ -302,7 +303,7 @@ function RoomControls() {
       </details>}
       <RoomEnvironmentControls />
       <FocusMembers />
-      <RoomChat />
+      <RoomChat openPosition={openPosition} />
       <OfflineControls />
     </section>
   )
@@ -488,7 +489,7 @@ export default function App() {
   const inviteEntry = inviteEntryActive && status !== 'solo' ? roomFeedback(status, message, peerCount) : undefined
   return <RoomAudioProvider>
     {refinedScene
-      ? <FormalRoom controls={<RoomControls />} identity={<IdentityControls />} reader={<ReadingDialog />}
+      ? <FormalRoom controls={(openPosition) => <RoomControls openPosition={openPosition} />} identity={<IdentityControls />} reader={<ReadingDialog />}
           onSceneOverlay={setSceneOverlay} inviteEntry={inviteEntry} />
       : <StudyRoom />}
     <FocusClock covered={sceneOverlay.covered} />

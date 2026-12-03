@@ -7,6 +7,7 @@ import { getIceConfiguration, monitorIce, selectedRoute } from './ice'
 import type { IceFailure, RouteDetail, RouteKind } from './ice'
 import { validFocus } from '../focus'
 import { networkRoomId, refinedScene } from '../edition'
+import { findPublishedWork } from '../publishedReading'
 
 const roomPattern = /^([0-9a-f]{32})(?:~([a-zA-Z0-9_-]{22}))?$/i
 const store = useStudyRoomStore
@@ -53,17 +54,24 @@ export function validPose(value: unknown): value is Pose {
 
 function validProfile(value: unknown): value is Profile {
   if (!value || typeof value !== 'object') return false
-  const { name, color, activity, book, focus } = value as Profile
+  const { name, color, activity, book, publishedBook, focus } = value as Profile
   return typeof name === 'string' && name.length > 0 && name.length <= 16
     && avatarColors.includes(color) && activities.includes(activity)
     && (book === null || books.some(({ id }) => id === book))
+    && (publishedBook === undefined || (book === null && Boolean(findPublishedWork(publishedBook))))
     && (focus === undefined || validFocus(focus))
 }
 
 function readProfile(): Profile {
   const { name, color, activity, openBook, sceneBook, focus } = store.getState()
   const presence = focus.endAt && focus.endAt > Date.now() ? { phase: focus.phase, endAt: focus.endAt } : undefined
-  return { name, color, activity, book: openBook ?? sceneBook, ...(presence ? { focus: presence } : {}) }
+  const currentBook = openBook ?? sceneBook
+  const published = findPublishedWork(currentBook)
+  // Older peers still accept the same profile because the legacy book field stays valid.
+  return {
+    name, color, activity, book: published ? null : currentBook,
+    ...(published ? { publishedBook: published.id } : {}), ...(presence ? { focus: presence } : {}),
+  }
 }
 
 const failureMessages: Record<IceFailure, string> = {

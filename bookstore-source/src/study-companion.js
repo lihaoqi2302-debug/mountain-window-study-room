@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { TABLE } from './room-layout.js';
 import { SEATS } from './seating.js';
+import publishedWorks from './published-works.json';
 
 const protocol = 'mountain-window/scene-2';
 const earth = 'earth-online';
@@ -85,7 +86,8 @@ function updateLabel(avatar, profile) {
     ctx.fillStyle='rgba(29,23,18,.88)';ctx.beginPath();ctx.roundRect(3,3,346,80,9);ctx.fill();
     ctx.strokeStyle='rgba(194,151,87,.73)';ctx.lineWidth=2;ctx.stroke();
     ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#f0dec0';
-    const book = profile?.book === earth ? '地球 Online' : profile?.book === guide ? '本科生速通指南' : '';
+    const published = publishedWorks.find(({ id }) => id === profile?.publishedBook);
+    const book = published?.title ?? (profile?.book === earth ? '地球 Online' : profile?.book === guide ? '本科生速通指南' : '');
     const activity = book ? `阅读《${book}》` : profile?.activity === '随意逛逛' ? '' : profile?.activity;
     ctx.font='26px sans-serif';ctx.fillText(profile?.name || '读者',176,activity?28:43,320);
     if(activity){ctx.font='21px sans-serif';ctx.fillStyle='#dac49e';ctx.fillText(activity,176,61,320);}
@@ -93,7 +95,7 @@ function updateLabel(avatar, profile) {
   label.material.needsUpdate=true;
 }
 
-export function installStudyCompanion({ scene, room, getState, getWalker, getChapter, updateReadingLayout, setEnvironment, setFocusPlant, openEarth, publishedShelf, openPublishedBook, prepareGuide }) {
+export function installStudyCompanion({ scene, room, getState, getWalker, getChapter, updateReadingLayout, setEnvironment, setFocusPlant, openEarth, publishedShelf, getPublishedBook, getPublishedPosition, openPublishedBook, prepareGuide }) {
   if (window.parent === window || !/^https?:$/.test(location.protocol)) return null;
   const target = location.origin;
   const send = (type, data = {}) => parent.postMessage({ protocol, type, ...data }, target);
@@ -176,7 +178,9 @@ export function installStudyCompanion({ scene, room, getState, getWalker, getCha
       if (data.id === earth) openEarth();
       else if (data.id === guide) openGuide();
     } else if (data.type === 'open-published-book') {
-      openPublishedBook(data.id);
+      openPublishedBook(data.id, data.page);
+    } else if (data.type === 'request-reading-position') {
+      send('reading-position', { position: getPublishedPosition() });
     } else if (data.type === 'peers') {
       const peers = Array.isArray(data.peers) ? data.peers : [];
       const ids = new Set(peers.map(peer => peer.id));
@@ -205,7 +209,8 @@ export function installStudyCompanion({ scene, room, getState, getWalker, getCha
         avatar.pose = pose;
         const prior = avatar.profile, incoming = profile || visitor;
         if (!avatar.label.material.map || prior?.name !== incoming.name || prior?.color !== incoming.color
-            || prior?.activity !== incoming.activity || prior?.book !== incoming.book) {
+            || prior?.activity !== incoming.activity || prior?.book !== incoming.book
+            || prior?.publishedBook !== incoming.publishedBook) {
           updateLabel(avatar,incoming);
         }
       }
@@ -226,7 +231,8 @@ export function installStudyCompanion({ scene, room, getState, getWalker, getCha
       noteButton.hidden=!canAnnotate;
       updateReadingLayout();
     }
-    const book = (state.mode === 'reading' || document.body.dataset.mode === 'reading') && !state.pdfMode ? earth : null;
+    const reading = state.mode === 'reading' || document.body.dataset.mode === 'reading';
+    const book = reading ? (state.pdfMode ? getPublishedBook() : earth) : null;
     if (book !== previousBook) { previousBook = book; send('reading', {id:book}); }
     if (now - lastSample >= 40) {
       lastSample = now;

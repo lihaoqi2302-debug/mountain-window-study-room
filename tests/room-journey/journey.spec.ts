@@ -370,3 +370,158 @@ async function expectNoHorizontalScroll(page: Page, width: number) {
   })
   expect(metrics).toEqual({ viewport: width, within: true, exceeds: 0 })
 }
+
+test('published positions · accept only known works and in-range destinations', async ({ page }) => {
+  await page.goto('/works/undergraduate-fast-track-lite.html', { waitUntil: 'domcontentloaded' })
+  const chat = { id: '0'.repeat(32), author: '读者', body: '分享阅读位置', createdAt: Date.now() }
+  const good = [
+    chat,
+    { ...chat, reading: { book: 'earth-rebuilt', page: 44 } },
+    { ...chat, reading: { book: 'undergrad-lite', chapter: 'c6' } },
+  ]
+  const bad = [
+    { book: 'earth-rebuilt', page: 45 },
+    { book: 'earth-rebuilt', page: 0 },
+    { book: 'earth-rebuilt', page: 1.5 },
+    { book: 'undergrad-lite', chapter: 'c99' },
+    { book: 'undergrad-lite', chapter: 'https://example.test' },
+    { book: 'earth-rebuilt', page: 1, url: 'https://example.test' },
+    { book: 'missing', page: 1 },
+  ].map((reading) => ({ ...chat, reading }))
+  const actual = await page.evaluate(async (entries) => {
+    const module = '/src/studyContent.ts'
+    const { validChat } = await import(module)
+    return entries.map(validChat)
+  }, [...good, ...bad])
+  expect(actual).toEqual([...good.map(() => true), ...bad.map(() => false)])
+})
+
+test('published works · reading presence and opt-in PDF and HTML positions', async ({ browser, baseURL }) => {
+  test.setTimeout(420_000)
+  const hostContext = await browser.newContext({ baseURL, viewport: { width: 640, height: 680 }, reducedMotion: 'reduce' })
+  const guestContext = await browser.newContext({ baseURL, viewport: { width: 640, height: 680 }, reducedMotion: 'reduce' })
+  async function openRoom(page: Page) {
+    if (await scene(page).locator('body').getAttribute('data-mode') === 'reading') await action(page, '共学房间').click()
+    else {
+      await tools(page).click()
+      await sceneEntry(page).click()
+    }
+    await expect(panel(page)).toBeVisible()
+  }
+  async function choose(page: Page, title: RegExp) {
+    const details = panel(page).locator('.published-works')
+    if (await details.getAttribute('open') === null) await details.locator('summary').click()
+    await details.getByRole('button', { name: title }).click()
+  }
+  const pageNumber = (page: Page) => scene(page).locator('#readProgressTrack')
+  async function pdfPage(page: Page, target: number) {
+    const field = scene(page).getByRole('spinbutton', { name: 'PDF 页码' })
+    await field.fill(String(target))
+    await field.press('Enter')
+    await expect(pageNumber(page)).toHaveAttribute('aria-valuenow', String(target), { timeout: 35_000 })
+  }
+  async function skipScenePresentation(page: Page) {
+    const room = page.frames().find((frame) => new URL(frame.url()).pathname === '/bookstore/')
+    if (!room) throw new Error('Missing scene frame')
+    await room.evaluate(() => {
+      const { renderer, fx } = (window as unknown as {
+        __debug: { renderer: { render: () => void }; fx: { render: () => void } }
+      }).__debug
+      renderer.render = () => {}
+      if (fx) fx.render = () => {}
+    })
+  }
+  const chats = (page: Page) => panel(page).getByRole('log')
+  try {
+    await Promise.all([hostContext, guestContext].map(context => context.addInitScript(() => {
+      if (location.pathname !== '/bookstore/') return
+      localStorage.setItem('sanctuary-quality', 'low')
+      // Slow only the software WebGL frames, leaving top-level WebRTC timers alone.
+      window.requestAnimationFrame = (render) => window.setTimeout(() => render(performance.now()), 145)
+      window.cancelAnimationFrame = window.clearTimeout
+      // This test checks input, reader state and data channels. Avoid rasterizing two
+      // rooms simultaneously on SwiftShader, which can starve ICE negotiation.
+      for (const name of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']) {
+        Object.defineProperty(WebGL2RenderingContext.prototype, name, { value: () => {}, configurable: true })
+      }
+    })))
+    const host = await hostContext.newPage()
+    const guest = await guestContext.newPage()
+    await openScene(host)
+    await skipScenePresentation(host)
+    await openRoom(host)
+    await action(panel(host), '创建房间').click()
+    await state(host, 'waiting', 40_000)
+    const link = invite(host)
+    let releaseGuestScene!: () => void
+    const connectFirst = new Promise<void>((resolve) => { releaseGuestScene = resolve })
+    await guest.route('**/bookstore/', async (route) => { await connectFirst; await route.continue() }, { times: 1 })
+    await privateNavigate(guest, link)
+    await action(guest, '查看邀请').click()
+    try {
+      await state(guest, 'connected', 45_000)
+      await state(host, 'connected', 45_000)
+    } catch (error) {
+      console.log('Room status:', await panel(host).locator('.room-description').textContent(), await panel(guest).locator('.room-description').textContent())
+      throw error
+    } finally { releaseGuestScene() }
+    await close(guest).click()
+    await waitExplore(guest)
+    await skipScenePresentation(guest)
+    await openRoom(guest)
+    console.log('Both reading rooms ready')
+    await choose(host, /地球 Online · 重建版/)
+    await expect(pageNumber(host)).toHaveAttribute('aria-valuemax', '44', { timeout: 65_000 })
+    await pdfPage(host, 8)
+    const peers = panel(guest).getByRole('list', { name: '同屋好友状态' })
+    await expect(peers).toContainText('正在阅读《地球 Online · 重建版》')
+    await expect(chats(guest).getByRole('button', { name: /打开阅读位置/ })).toHaveCount(0)
+    await openRoom(host)
+    await action(panel(host), '分享当前页').click()
+    const pageShare = chats(guest).getByRole('button', { name: /打开阅读位置.*第 8 页/ })
+    await expect(pageShare).toBeVisible()
+    await expect(scene(guest).locator('body')).toHaveAttribute('data-mode', 'explore')
+    await pageShare.click()
+    await expect(pageNumber(guest)).toHaveAttribute('aria-valuemax', '44', { timeout: 65_000 })
+    await expect(pageNumber(guest)).toHaveAttribute('aria-valuenow', '8')
+    console.log('PDF page share received and opened')
+    await pdfPage(guest, 10)
+    await expect(pageNumber(host)).toHaveAttribute('aria-valuenow', '8')
+    await close(host).click()
+    await openRoom(host)
+    await choose(host, /本科生速通攻略/)
+    const guide = host.getByRole('dialog', { name: '本科生速通攻略 · 轻量版' })
+    await guide.getByRole('combobox', { name: '选择章节' }).selectOption('c6')
+    await action(guide, '分享所选章节').click()
+    await openRoom(guest)
+    await expect(peers).toContainText('正在阅读《本科生速通攻略 · 轻量版》')
+    await expect(pageNumber(guest)).toHaveAttribute('aria-valuenow', '10')
+    await chats(guest).getByRole('button', { name: /打开阅读位置.*四条路与时间表/ }).click()
+    const guestGuide = guest.getByRole('dialog', { name: '本科生速通攻略 · 轻量版' })
+    await expect(guestGuide.locator('iframe')).toHaveAttribute('src', /#c6$/)
+    await expect(guestGuide.locator('iframe').contentFrame().locator('#c6')).toContainText('四条路与时间表')
+    console.log('HTML chapter share received and opened')
+    await action(guestGuide, '关闭作品阅读器').click()
+    await openRoom(guest)
+    await action(panel(guest), '返回单机').click()
+    await state(guest, 'solo')
+    await expect(panel(guest).getByRole('button', { name:'分享当前页', exact:true })).toHaveCount(0)
+    await close(guest).click()
+    await scene(guest).locator('#btnCloseBook').click()
+    await waitExplore(guest)
+    await openRoom(guest)
+    await choose(guest, /地球 Online · 重建版/)
+    await expect(scene(guest).locator('body')).toHaveAttribute('data-mode', 'reading')
+    await expect(pageNumber(guest)).toHaveAttribute('aria-valuenow','10')
+    await openRoom(guest)
+    await action(panel(guest), '加入房间').click()
+    await privateFill(inviteInput(guest), link)
+    await action(panel(guest), '进入房间').click()
+    await state(guest, 'connected', 45_000)
+    await expect(chats(guest).getByRole('button', { name: /打开阅读位置.*第 8 页/ })).toHaveCount(1)
+    await expect(chats(guest).getByRole('button', { name: /打开阅读位置.*四条路与时间表/ })).toHaveCount(1)
+    await expect(pageNumber(guest)).toHaveAttribute('aria-valuenow','10')
+  } finally {
+    await Promise.all([hostContext.close(), guestContext.close()])
+  }
+})
