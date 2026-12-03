@@ -62,51 +62,64 @@ async function cached(url, requiredRevision) {
   }
 }
 
+async function missingFiles(name, keys) {
+  const { files } = packs[name]
+  const key = packKey(name)
+  if (!keys.includes(key)) return files
+  const cache = await caches.open(key)
+  const retained = new Set((await cache.keys()).map((request) => request.url))
+  return files.filter(({ path }) => !retained.has(urlFor(path)))
+}
+
+const bytesOf = (files) => files.reduce((sum, { bytes }) => sum + bytes, 0)
+
 async function report() {
   const saved = await savedPacks()
   const core = saved.find((pack) => pack.pack === 'core')
+  const keys = await caches.keys()
+  const entries = await Promise.all(Object.entries(packs).map(async ([name, { bytes }]) => {
+    const pack = saved.find((item) => item.pack === name && item.revision === core?.revision)
+    const current = saved.some((item) => item.key === packKey(name))
+    const partialBytes = current ? 0 : bytes - bytesOf(await missingFiles(name, keys))
+    return [name, { bytes, saved: Boolean(pack), savedBytes: pack?.bytes ?? 0, partialBytes }]
+  }))
   return {
     status: core?.revision === revision ? 'saved' : core ? 'update' : 'available',
     revision,
     savedRevision: core?.revision,
-    packs: Object.fromEntries(Object.entries(packs).map(([name, { bytes }]) => {
-      const pack = saved.find((item) => item.pack === name && item.revision === core?.revision)
-      return [name, { bytes, saved: Boolean(pack), savedBytes: pack?.bytes ?? 0 }]
-    })),
+    packs: Object.fromEntries(entries),
   }
 }
 
 async function savePacks(names, notify) {
   const saved = await savedPacks()
   const pending = names.filter((name) => packs[name] && !saved.some(({key}) => key === packKey(name)))
-  let done = 0
+  const keys = await caches.keys()
+  const queued = await Promise.all(pending.map(async (name) => ({ name, files: await missingFiles(name, keys) })))
   const total = pending.reduce((sum, name) => sum + packs[name].bytes, 0)
+  let done = total - queued.reduce((sum, { files }) => sum + bytesOf(files), 0)
   notify({ status: 'saving', done, total })
-  for (const name of pending) {
+  for (const { name, files } of queued) {
     const key = packKey(name)
     const cache = await caches.open(key)
-    try {
-      const { files, bytes } = packs[name]
-      for (let i = 0; i < files.length; i += 6) {
-        const results = await Promise.allSettled(files.slice(i,i+6).map(async ({path, bytes}) => {
-          const url = urlFor(path)
-          if (!cacheable(new URL(url))) throw new Error('Not cacheable')
-          const reusable = immutable(path) ? await cached(url) : undefined
-          const response = reusable ?? await fetch(url, { cache: 'reload' })
-          if (!response.ok || response.redirected) throw new Error('Offline file unavailable')
-          await cache.put(url, response)
-          done += bytes
-          notify({ status: 'saving', done, total })
-        }))
-        if (results.some((result) => result.status === 'rejected')) throw new Error('Pack incomplete')
-      }
-      await cache.put(marker, new Response(JSON.stringify({ revision, pack: name, bytes, updated: Date.now() })))
-      inventory = undefined
-    } catch (error) {
-      await caches.delete(key)
-      inventory = undefined
-      throw error
+    for (let i = 0; i < files.length; i += 6) {
+      const results = await Promise.allSettled(files.slice(i, i + 6).map(async ({ path, bytes }) => {
+        const url = urlFor(path)
+        if (!cacheable(new URL(url))) throw new Error('Not cacheable')
+        const reusable = immutable(path) ? await cached(url) : undefined
+        const response = reusable ?? await fetch(url, { cache: 'reload' })
+        if (response.status !== 200 || response.redirected) throw new Error('Offline file unavailable')
+        await cache.put(url, response)
+        done += bytes
+        notify({ status: 'saving', done, total })
+      }))
+      // Successful entries are reusable within this revision. A pack remains
+      // invisible to offline readers until its completion marker is written.
+      if (results.some((result) => result.status === 'rejected')) throw new Error('Pack incomplete')
     }
+    const { bytes } = packs[name]
+    await cache.put(marker, new Response(JSON.stringify({ revision, pack: name, bytes, updated: Date.now() })))
+    inventory = undefined
   }
   // Keep one older version while existing tabs finish using it.
   const records = await savedPacks()
@@ -119,7 +132,11 @@ async function savePacks(names, notify) {
     await currentCore.cache.put(marker, new Response(JSON.stringify({ revision, pack, bytes, updated })))
   }
   const keep = new Set([revision, records.find((item) => item.pack === 'core' && item.revision !== revision)?.revision])
-  await Promise.all(records.filter((item) => !keep.has(item.revision)).map((item) => caches.delete(item.key)))
+  const retainedKeys = new Set(records.filter((item) => keep.has(item.revision)).map((item) => item.key))
+  const currentPrefix = `${family}${revision}:`
+  const obsolete = (await caches.keys()).filter((key) => key.startsWith(family)
+    && !key.startsWith(currentPrefix) && !retainedKeys.has(key))
+  await Promise.all(obsolete.map((key) => caches.delete(key)))
   inventory = undefined
 }
 
@@ -153,10 +170,11 @@ self.addEventListener('message', (event) => {
     const requested = Array.isArray(event.data.packs) ? event.data.packs : []
     event.waitUntil(queueOperation(async () => {
       const saved = await savedPacks()
+      const keys = await caches.keys()
       // A failed upgrade can leave the current core and a previous revision's extension.
       // Keep migrating that saved extension until the current revision is complete.
       const names = ['core', ...['scenery', 'record', 'works'].filter((name) =>
-        requested.includes(name) || saved.some((pack) => pack.pack === name))]
+        requested.includes(name) || keys.includes(packKey(name)) || saved.some((pack) => pack.pack === name))]
       await savePacks(names, notify)
     }, notify))
   }

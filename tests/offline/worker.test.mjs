@@ -7,10 +7,11 @@ const source = readFileSync(new URL('../../src/offline/worker.js', import.meta.u
 const scope = 'https://example.test/study/'
 const scenery = 'bookstore/media/scenery.webp'
 const work = 'works/book.pdf'
+const guide = 'works/guide.html'
 const packs = {
   core: { bytes: 4, files: [{ path: 'index.html', bytes: 4 }] },
   scenery: { bytes: 4, files: [{ path: scenery, bytes: 4 }] },
-  works: { bytes: 4, files: [{ path: work, bytes: 4 }] },
+  works: { bytes: 8, files: [{ path: work, bytes: 4 }, { path: guide, bytes: 4 }] },
 }
 
 function createCacheStorage() {
@@ -24,6 +25,7 @@ function createCacheStorage() {
       return {
         match: async (url) => entries.get(url)?.clone(),
         put: async (url, response) => entries.set(url, response.clone()),
+        keys: async () => [...entries.keys()].map((url) => new Request(url)),
       }
     },
   }
@@ -99,6 +101,58 @@ test('retries a saved extension after partial upgrade and carries it to the foll
 
 const saveCore = { type: 'study-offline-save', packs: [] }
 const saveScenery = { ...saveCore, packs: ['scenery'] }
+
+test('continues an interrupted works pack after reload without serving it early', async () => {
+  const caches = createCacheStorage()
+  const downloads = []
+  let interrupted = true
+  const fetch = async (input) => {
+    if (typeof input !== 'string') throw new Error('Offline')
+    const path = input.slice(scope.length)
+    downloads.push(path)
+    if (interrupted && path === guide) throw new Error('Connection lost')
+    return new Response('data')
+  }
+  let worker = createWorker('A', caches, fetch)
+  const failed = await worker({ ...saveCore, packs: ['works'] })
+  assert.equal(failed.status, 'failed')
+  assert.equal(failed.packs.works.saved, false)
+  assert.equal(failed.packs.works.partialBytes, 4)
+  await assert.rejects(worker.fetch(work), /Offline/)
+  assert.deepEqual(downloads, ['index.html', work, guide])
+
+  interrupted = false
+  worker = createWorker('A', caches, fetch)
+  downloads.length = 0
+  const progress = []
+  const saved = await worker(saveCore, ({ status, done, total }) => {
+    if (status === 'saving') progress.push([done, total])
+  })
+  assert.deepEqual(downloads, [guide])
+  assert.deepEqual(progress, [[4, 8], [8, 8]])
+  assert.equal(saved.packs.works.saved, true)
+  assert.equal(await (await worker.fetch(work)).text(), 'data')
+})
+
+test('discarding an incomplete package clears it, including when leaving its revision', async () => {
+  const caches = createCacheStorage()
+  const downloads = []
+  const saveWorks = { ...saveCore, packs: ['works'] }
+  const fail = async (url) => url.endsWith(guide) ? new Response('', { status: 503 }) : new Response('data')
+  const worker = createWorker('A', caches, fail)
+  assert.equal((await worker(saveWorks)).packs.works.partialBytes, 4)
+  assert.equal((await worker('study-offline-clear')).status, 'available')
+  assert.deepEqual(await caches.keys(), [])
+  await worker(saveWorks)
+
+  const next = createWorker('B', caches, async (url) => {
+    downloads.push(url.slice(scope.length))
+    return new Response('data')
+  })
+  assert.equal((await next(saveWorks)).savedRevision, 'B')
+  assert.deepEqual(downloads, ['index.html', work, guide])
+  assert.equal((await caches.keys()).some((key) => key.endsWith(':A:works')), false)
+})
 
 test('reads a saved work without a network request and prioritizes a newer revision', async () => {
   const caches = createCacheStorage()

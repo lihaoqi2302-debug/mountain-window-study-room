@@ -9,7 +9,7 @@ type Report = {
   savedRevision?: string
   done?: number
   total?: number
-  packs?: Partial<Record<PackName, { bytes: number; saved: boolean; savedBytes: number }>>
+  packs?: Partial<Record<PackName, { bytes: number; saved: boolean; savedBytes: number; partialBytes?: number }>>
 }
 let registration: Promise<ServiceWorkerRegistration> | undefined
 
@@ -90,6 +90,7 @@ export default function OfflineControls() {
   const coreSaved = Boolean(packs?.core?.saved || status === 'saved')
   const extra = (['scenery', 'record', 'works'] as const).filter((name) => packs?.[name])
   const savedBytes = Object.values(packs ?? {}).reduce((sum, pack) => sum + pack.savedBytes, 0)
+  const partialBytes = Object.values(packs ?? {}).reduce((sum, pack) => sum + (pack.partialBytes ?? 0), 0)
   return (
     <div className="offline-controls">
       {coreSaved && <p className="field-message" role="status">已保存离线版。断网时也可用同一网址打开书屋。</p>}
@@ -97,10 +98,11 @@ export default function OfflineControls() {
         核心 {mb(packs.core.bytes)}{savedBytes > 0 && ` · 已缓存 ${mb(savedBytes)}`}
       </p>}
       {status === 'update' && <p className="field-message">离线版可更新 · {savedRevision?.slice(0, 6)} → {revision?.slice(0, 6)}</p>}
+      {partialBytes > 0 && <p className="field-message">已下载 {mb(partialBytes)}，继续保存时自动补齐。</p>}
       {extra.map((name) => (
         <label className="cache-pack" key={name}>
-          <input type="checkbox" checked={selected.includes(name) || Boolean(packs?.[name]?.saved)}
-            disabled={busy || Boolean(packs?.[name]?.saved)}
+          <input type="checkbox" checked={selected.includes(name) || Boolean(packs?.[name]?.saved || packs?.[name]?.partialBytes)}
+            disabled={busy || Boolean(packs?.[name]?.saved || packs?.[name]?.partialBytes)}
             onChange={(event) => setSelected((previous) => event.target.checked ? [...previous, name] : previous.filter((item) => item !== name))} />
           {packLabels[name]} · {mb(packs?.[name]?.bytes ?? 0)}
         </label>
@@ -109,13 +111,13 @@ export default function OfflineControls() {
         <progress aria-label="离线保存进度" max={progress.total || 1} value={progress.done} />
         <span role="status">{progress.total ? `${mb(progress.done)} / ${mb(progress.total)}` : '正在准备…'}</span>
       </div>}
-      {(!coreSaved || status === 'update' || selected.length > 0) && (
+      {(!coreSaved || status === 'update' || partialBytes > 0 || selected.length > 0) && (
         <button className="button subtle" type="button" onClick={() => void change('save')} disabled={busy || !online}>
           <Download size={16} aria-hidden />
-          {status === 'update' ? '更新离线版' : coreSaved ? '保存所选扩展' : '保存离线版'}
+          {partialBytes > 0 ? '继续保存' : status === 'update' ? '更新离线版' : coreSaved ? '保存所选扩展' : '保存离线版'}
         </button>
       )}
-      {coreSaved && <button className="button subtle" type="button" onClick={() => void change('clear')} disabled={busy}>清理离线缓存</button>}
+      {(coreSaved || partialBytes > 0) && <button className="button subtle" type="button" onClick={() => void change('clear')} disabled={busy}>清理离线缓存</button>}
       {status === 'failed' && <p className="field-message" role="status">操作未完成。恢复连接或腾出空间后可重试。</p>}
     </div>
   )

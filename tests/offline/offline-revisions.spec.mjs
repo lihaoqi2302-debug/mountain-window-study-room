@@ -203,7 +203,7 @@ test('A→B→C：revision 升级只保留当前与上一版核心包', async ({
   }
 })
 
-test('下载中断后重试：失败要清干净，重试要能补齐', async ({ page }) => {
+test('下载中断后只补齐缺失的核心文件', async ({ page }) => {
   const evidence = { console: {}, attempts: [] }
   const logs = collect(page)
   // 开始保存后持续切断根 index 的下载，让浏览器自动重发也无法绕过故障。
@@ -228,19 +228,26 @@ test('下载中断后重试：失败要清干净，重试要能补齐', async ({
     })
     blockIndex = false
     expect(aborted, '应拦截至少一次实际下载').toBeGreaterThan(0)
-    const failedCores = await check('STATE', '失败后不应留下半成品家族', () => savedCores(page))
+    const failedCores = await check('STATE', '半成品不能当作已保存的核心包', () => savedCores(page))
     evidence.afterFailure = failedCores
-    expect(failedCores, '失败的包必须整份删掉，不能留 marker').toEqual([])
+    expect(failedCores, '未完成的包不能有完成标记').toEqual([])
     const failedTotals = await cacheTotals(page)
     evidence.afterFailureTotals = failedTotals
-    expect(failedTotals.total, '失败后缓存占用应为 0').toBe(0)
+    expect(failedTotals.total, '同批次下载成功的文件应保留').toBeGreaterThan(0)
+    const retained = (await cacheInventory(page)).find((entry) => entry.key.endsWith(':core')).urls
+    const previousHits = new Map(server.hits)
 
     await check('STATE', '重试应补齐', async () => {
-      const controls = await clickOffline(page, '保存离线版', { timeout: 30_000 })
+      const controls = await clickOffline(page, '继续保存', { timeout: 30_000 })
       await expect(controls.locator('progress')).toBeHidden({ timeout: 75_000 })
       await expect(controls.locator('p.field-message', { hasText: '已保存离线版' })).toBeVisible({ timeout: 75_000 })
       evidence.attempts.push({ attempt: 2, text: await controls.innerText() })
     })
+    evidence.retained = retained.map((url) => {
+      const path = new URL(url).pathname
+      return { path, extraDownloads: (server.hits.get(path) ?? 0) - (previousHits.get(path) ?? 0) }
+    })
+    expect(evidence.retained.every(({ extraDownloads }) => extraDownloads === 0)).toBe(true)
     const retried = await check('STATE', '重试后的缓存家族', () => savedCores(page))
     evidence.afterRetry = retried
     expect(retried.length, '重试成功后应恰好一个核心家族').toBe(1)
