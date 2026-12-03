@@ -110,7 +110,7 @@ export default function FormalRoom({ controls, identity, reader, onSceneOverlay,
     if (focusWithoutScroll(target.element)) return
     const child = frame.current?.contentDocument
     const alternatives = child?.body.dataset.mode === 'reading'
-      ? ['#btnCloseBook', '#btnToc'] : ['#roomMenu', '#btnPublishedShelf', '#btnStudyCompanions', '#btnRead']
+      ? ['#btnCloseBook', '#btnToc'] : ['#teaRead', '#roomMenu', '#btnPublishedShelf', '#btnStudyCompanions', '#btnRead']
     for (const selector of alternatives) {
       if (focusWithoutScroll(child?.querySelector<HTMLElement>(selector) ?? null)) return
     }
@@ -161,10 +161,10 @@ export default function FormalRoom({ controls, identity, reader, onSceneOverlay,
         setSceneOverlay(overlay)
         onSceneOverlay(overlay)
       }
-      if (type === 'panel') openPanel(sceneReturn('#btnStudyCompanions'))
+      if (type === 'panel') openPanel(sceneReturn('#btnStudyCompanions, #teaCompanions'))
       if (type === 'published-shelf' && showPublishedShelf && shelf.current
         && !document.querySelector('dialog:modal')) {
-        shelfReturn.current = sceneReturn('#btnPublishedShelf')
+        shelfReturn.current = sceneReturn('#btnPublishedShelf, #teaShelf')
         refreshBookmarks()
         shelf.current.showModal()
       }

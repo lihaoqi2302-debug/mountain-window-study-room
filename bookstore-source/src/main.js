@@ -24,6 +24,7 @@ import { SCENERY,createScenery,normalizeSceneryKey } from './scenery.js';
 import { seasonalScenery } from './scenery-catalog.mjs';
 import { solarTermDecor } from './solar-terms.mjs';
 import { installStudyCompanion } from './study-companion.js';
+import { installTeaVisit } from './tea-visit.js';
 import { createRoomTimeLighting } from './room-time-lighting.js';
 
 /* ================================================================== */
@@ -131,7 +132,7 @@ const lensTarget = new THREE.Vector3();
 let bookRestPose = null;
 const bookHeldPose = heldBookPose();
 let props, walker, music;
-let studyCompanion, sharedEnvironment, applySharedEnvironment;
+let studyCompanion, teaVisit, sharedEnvironment, applySharedEnvironment;
 let scenery,seatLook,seatRestore,shadowCache,timeLighting;
 const walkInput = {};
 const walkKeys = {KeyW:'forward', ArrowUp:'forward', KeyS:'backward', ArrowDown:'backward',
@@ -400,6 +401,7 @@ function enterReading() {
   parallaxTarget.set(0, 0);
   renderer.domElement.style.cursor = 'default';
   setBodyMode('reading');
+  teaVisit?.syncVisibility();
   toggleHelp(false);
   toggleToc(false);
   markRectDirty();
@@ -968,6 +970,13 @@ function onWheel(ev) {
 
 function onKeyDown(ev) {
   if (APP.state.importing || ['loading','intro'].includes(APP.state.mode)) return;
+  if (teaVisit?.visible) {
+    if (ev.key === 'Escape' && !ev.repeat) {
+      ev.preventDefault();
+      teaVisit.close();
+    }
+    return;
+  }
   if ($('#roomTools')?.classList.contains('is-open')) {
     if (ev.key === 'Escape') {
       ev.preventDefault();
@@ -1215,7 +1224,7 @@ const hitsBuffer = [];
 
 function prepareInteractionBounds() {
   room.root.updateMatrixWorld(true);
-  for (const root of [room.sofa,room.armchair,...shelfInspection.pickRoots,studyCompanion?.guideBook].filter(Boolean)) {
+  for (const root of [room.sofa,room.armchair,teaVisit && room.door,...shelfInspection.pickRoots,studyCompanion?.guideBook].filter(Boolean)) {
     staticPickBounds.set(root,new THREE.Box3().setFromObject(root));
   }
   room.root.traverse(object => {
@@ -1282,6 +1291,7 @@ function setInteractionHover(action) {
       hint.hidden = !id;
       hint.textContent = id==='book' ? (APP.state.locomotion === 'seated' ? '翻开茶几上的书' : '坐到沙发上，准备翻书') :
         id==='study-guide' ? '点击 / E · 翻阅《本科生速通指南》' :
+          id==='tea-room' ? '点击 / E · 前往山窗茶室' :
           id.startsWith('shelf-volume-') ? '点击 / E · 抽出这本书，转动查看' : id==='music' ? '点击 / E · 打开唱片机' : id.startsWith('seat-')?'点击 / E · 坐下来休息':'点击 / E · 端起咖啡';
     }
   }
@@ -1300,6 +1310,7 @@ function performWorldInteraction(action) {
   else if(action.id==='seat-sofa')sitDown('sofa');
   else if(action.id==='seat-armchair')sitDown('armchair');
   else if(action.id==='study-guide')studyCompanion?.openGuide();
+  else if(action.id==='tea-room')void teaVisit?.open();
   else if (action.id==='music') openMusicPanel();
   else if (action.id==='coffee' && props.sip()) showToast('端起咖啡，给自己片刻休息 · 杯子会自动轻放回杯碟',3000);
 }
@@ -1997,6 +2008,7 @@ function wireCanvas() {
     try{
       fx?.dispose();fx=createPostFX(renderer,scene,camera);fx.setSize(window.innerWidth,window.innerHeight);fx.setQuality(APP.state.quality);fx.setReadingMode(APP.state.mode==='reading');
       shadowCache?.invalidate();renderer.shadowMap.needsUpdate=true;APP.state.contextLost=false;lastTime=performance.now();$('#graphicStatus').hidden=true;
+      teaVisit?.invalidateShadow();
       showToast('画面已恢复，阅读位置已保留',2200);
     }catch(error){$('#graphicStatus p').textContent='暂时无法恢复画面，可刷新后继续。';console.error(error);}
   });
@@ -2314,6 +2326,8 @@ async function boot() {
         openEarth:()=>{if(!shelfInspection.active)APP.state.pdfMode?void restoreBuiltinBook():enterReading();},
         publishedShelf: window.__ASSETS__.edition?.trial === true,
         getPublishedBook:()=>activePublishedWork?.id ?? null,
+        getTeaPose:()=>teaVisit?.pose(),
+        setTeaPeers:poses=>teaVisit?.setPeers(poses),
         getPublishedPosition:()=>APP.state.mode==='reading' && activePublishedWork
           ? { book:activePublishedWork.id, page:book.getPages().active + 1 } : null,
         openPublishedBook:(id,page)=>{
@@ -2326,6 +2340,40 @@ async function boot() {
           return true;
         },
       });
+      if (studyCompanion) {
+        teaVisit = installTeaVisit({
+          renderer, mainScene: scene, getState: () => APP.state,
+          canEnter: () => APP.state.mode === 'explore' && !APP.state.importing && !shelfInspection.active,
+          onEnter: teaScene => {
+            leaveWalk({announce:false});
+            clearReadingGesture();
+            setRoomTools(false);
+            toggleSceneryPanel(false);
+            toggleHelp(false);
+            closeMusicPanel();
+            setInteractionHover(null);
+            controls.enabled = false;
+            controls.autoRotate = false;
+            APP.state.tourOn = false;
+            $('#btnTour').classList.remove('is-active');
+            $('#btnTour').setAttribute('aria-pressed', 'false');
+            studyCompanion.setSpace(teaScene);
+          },
+          onLeave: () => {
+            studyCompanion.setSpace(null);
+            controls.enabled = APP.state.locomotion === 'orbit';
+            lastInteraction = performance.now();
+          },
+          onRead: () => {
+            if (!canReplaceBook()) return;
+            if (APP.state.pdfMode) void restoreBuiltinBook();
+            else enterReading();
+          },
+          reveal: studyCompanion.reveal,
+          toast: showToast,
+        });
+        if (teaVisit) room.door.userData.interaction = 'tea-room';
+      }
     }
     await scenery.ready;
     markBoot('scenery-ready');
@@ -2482,6 +2530,13 @@ function tick() {
   const fireRise = APP.state.reducedMotion ? 1 : .4 + .6 * THREE.MathUtils.smoothstep(entryAge, 0, 1200);
   renderer.toneMappingExposure = APP.state.reducedMotion
     ? ROOM_EXPOSURE : ROOM_EXPOSURE * THREE.MathUtils.smoothstep(entryAge, 0, 900);
+  teaVisit?.syncVisibility();
+  if (teaVisit?.visible) {
+    studyCompanion.update(dt, now);
+    teaVisit.render(dt);
+    recordFrameStats();
+    return;
+  }
 
   if (APP.state.mode==='explore' && APP.state.locomotion==='walk') {
     const body=walker.update(dt,walkInput);
@@ -2530,6 +2585,10 @@ function tick() {
     if (timeParams) timeLighting.restore();
   }
 
+  recordFrameStats();
+}
+
+function recordFrameStats() {
   // 记录整帧真实开销，然后清零给下一帧
   const info = renderer.info;
   if (info) {

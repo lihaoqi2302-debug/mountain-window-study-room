@@ -8,7 +8,7 @@ import { completedFocusMinutes, initialFocus, localDay } from '../focus'
 import type { FocusPresence, FocusTimer } from '../focus'
 
 export type Seat = 'sofa' | 'armchair' | 'desk'
-export type Pose = { x: number; y?: number; z: number; yaw: number; seat?: Seat }
+export type Pose = { x: number; y?: number; z: number; yaw: number; seat?: Seat; space?: 'tea'; teaClaim?: string }
 export const avatarColors = ['#b57a55', '#809384', '#788fa9', '#a67e91', '#c3a36b']
 export const activities = ['随意逛逛', '专注刷题中', '摸鱼发呆']
 export type Profile = { name: string; color: string; activity: string; book: string | null; publishedBook?: string; focus?: FocusPresence }

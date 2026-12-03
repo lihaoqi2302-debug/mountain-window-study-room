@@ -95,7 +95,7 @@ function updateLabel(avatar, profile) {
   label.material.needsUpdate=true;
 }
 
-export function installStudyCompanion({ scene, room, getState, getWalker, getChapter, updateReadingLayout, setEnvironment, setFocusPlant, openEarth, publishedShelf, getPublishedBook, getPublishedPosition, openPublishedBook, prepareGuide }) {
+export function installStudyCompanion({ scene, room, getState, getWalker, getChapter, updateReadingLayout, setEnvironment, setFocusPlant, openEarth, publishedShelf, getPublishedBook, getPublishedPosition, openPublishedBook, prepareGuide, getTeaPose, setTeaPeers }) {
   if (window.parent === window || !/^https?:$/.test(location.protocol)) return null;
   const target = location.origin;
   const send = (type, data = {}) => parent.postMessage({ protocol, type, ...data }, target);
@@ -108,6 +108,15 @@ export function installStudyCompanion({ scene, room, getState, getWalker, getCha
   const headGeometry = new THREE.SphereGeometry(.136,16,12);
   const earGeometry = new THREE.ConeGeometry(.058,.119,4);
   const avatars = new Map();
+  let inTea = false;
+  function placeAvatar(avatar) {
+    avatar.root.visible = (avatar.pose?.space === 'tea') === inTea;
+  }
+  function setSpace(teaScene) {
+    inTea = Boolean(teaScene);
+    (teaScene ?? scene).add(remoteRoot);
+    for (const avatar of avatars.values()) placeAvatar(avatar);
+  }
 
   const request = document.createElement('button');
   request.id = 'btnStudyCompanions';
@@ -201,12 +210,13 @@ export function installStudyCompanion({ scene, room, getState, getWalker, getCha
           remoteRoot.add(avatar.root);
           avatars.set(id,avatar);
         }
-        if (!avatar.pose || avatar.pose.seat !== pose.seat ||
+        if (!avatar.pose || avatar.pose.seat !== pose.seat || avatar.pose.space !== pose.space ||
             Math.hypot(avatar.root.position.x-pose.x,avatar.root.position.z-pose.z) > 1.45) {
           avatar.root.position.set(pose.x,pose.y ?? .05,pose.z);
           avatar.root.rotation.y = pose.yaw;
         }
         avatar.pose = pose;
+        placeAvatar(avatar);
         const prior = avatar.profile, incoming = profile || visitor;
         if (!avatar.label.material.map || prior?.name !== incoming.name || prior?.color !== incoming.color
             || prior?.activity !== incoming.activity || prior?.book !== incoming.book
@@ -214,6 +224,7 @@ export function installStudyCompanion({ scene, room, getState, getWalker, getCha
           updateLabel(avatar,incoming);
         }
       }
+      setTeaPeers?.(peers.flatMap(({ pose }) => pose?.space === 'tea' && pose.seat ? [pose] : []));
     }
   });
 
@@ -246,7 +257,9 @@ export function installStudyCompanion({ scene, room, getState, getWalker, getCha
         pose = { x,y:.43,z,
           yaw:Math.atan2(seat.look[0]-x,seat.look[2]-z),seat:state.seatId };
       }
-      if (!previousPose || pose.seat !== previousPose.seat || ['x','y','z','yaw'].some(key=>Math.abs(pose[key]-previousPose[key])>.001)) {
+      pose = getTeaPose?.() ?? pose;
+      if (!previousPose || pose.seat !== previousPose.seat || pose.space !== previousPose.space ||
+          ['x','y','z','yaw'].some(key=>Math.abs(pose[key]-previousPose[key])>.001)) {
         previousPose = pose;
         send('pose',{pose});
       }
@@ -264,5 +277,5 @@ export function installStudyCompanion({ scene, room, getState, getWalker, getCha
   }
   send('ready');
   announcePanel(true);
-  return { guideBook, openGuide, update };
+  return { guideBook, openGuide, update, setSpace, reveal };
 }

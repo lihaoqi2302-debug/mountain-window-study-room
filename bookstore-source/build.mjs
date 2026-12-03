@@ -423,7 +423,7 @@ function composeHtml(templateHtml, assets, bundle, vendor) {
   const assetsJson = JSON.stringify({
     pages: assets.pages, cover: assets.cover, spine: assets.spine, scenery: assets.scenery,
     sceneryMobile: assets.sceneryMobile, artworks: assets.artworks, pdf: assets.pdf, record: assets.record,
-    edition: assets.edition,
+    edition: assets.edition, teaRoom: assets.teaRoom,
   });
   // 注入脚本：先定义素材，再执行应用 bundle
   const assetsScript = `<script>window.__ASSETS__ = ${escapeInlineScript(assetsJson)};</script>`;
@@ -526,6 +526,11 @@ async function main() {
         '一场轻盈的人生模拟　·　前 ' + PAGE_LIMIT + ' 页试读');
     }
     assets.pdf = await includePdfEngine();
+    const teaRoom = await build({
+      entryPoints: [path.join(SRC_DIR, 'tea-room.js')], bundle: true, format: 'esm',
+      minify: true, target: ['chrome110', 'safari16.4'], write: false,
+    });
+    assets.teaRoom = await emitMedia('tea-room.mjs', teaRoom.outputFiles[0].contents);
     await writeFile(path.join(releaseDir, 'offline-assets.json'), JSON.stringify(groups, null, 2));
   }
   console.log(`[build] 模板：${rel(TEMPLATE_FILE)}（${formatBytes(Buffer.byteLength(templateHtml, 'utf8'))}）`);

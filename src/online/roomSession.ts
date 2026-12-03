@@ -44,12 +44,15 @@ function closeSession() {
 
 export function validPose(value: unknown): value is Pose {
   if (!value || typeof value !== 'object') return false
-  const { x, y, z, yaw, seat } = value as Pose
+  const { x, y, z, yaw, seat, space, teaClaim } = value as Pose
   return Number.isFinite(x) && Math.abs(x) <= (refinedScene ? 4.2 : 32)
     && Number.isFinite(z) && Math.abs(z) <= (refinedScene ? 3.6 : 32)
     && (y === undefined || Number.isFinite(y) && y >= -.1 && y <= 4)
     && Number.isFinite(yaw) && Math.abs(yaw) <= Math.PI * 2
     && (seat === undefined || seat === 'sofa' || seat === 'armchair' || seat === 'desk')
+    && (space === undefined || space === 'tea' && (seat === undefined || seat === 'armchair'))
+    && (teaClaim === undefined || space === 'tea' && seat === 'armchair'
+      && typeof teaClaim === 'string' && /^[a-f0-9]{16}$/.test(teaClaim))
 }
 
 function validProfile(value: unknown): value is Profile {

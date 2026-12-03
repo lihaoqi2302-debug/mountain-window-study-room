@@ -2309,6 +2309,7 @@ export function buildRoom(scene, { coverTexture, quality = 'high', reducedMotion
     steam,
     dust,
     sofa: sofaScope.group,
+    door: doorScope.group,
     walkFurniture:[logBasket.group,fireTools.group,consoleScope.group,throwBasket.group,pouf.group],
     bookcases,
     table: tableScope.group,
