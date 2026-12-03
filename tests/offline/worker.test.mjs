@@ -6,9 +6,11 @@ import { runInNewContext } from 'node:vm'
 const source = readFileSync(new URL('../../src/offline/worker.js', import.meta.url), 'utf8')
 const scope = 'https://example.test/study/'
 const scenery = 'bookstore/media/scenery.webp'
+const work = 'works/book.pdf'
 const packs = {
   core: { bytes: 4, files: [{ path: 'index.html', bytes: 4 }] },
   scenery: { bytes: 4, files: [{ path: scenery, bytes: 4 }] },
+  works: { bytes: 4, files: [{ path: work, bytes: 4 }] },
 }
 
 function createCacheStorage() {
@@ -28,12 +30,13 @@ function createCacheStorage() {
 }
 
 function createWorker(revision, caches, fetch) {
-  let message
+  let message, fetchEvent
   const self = { registration: { scope }, addEventListener: (type, listener) => {
     if (type === 'message') message = listener
+    if (type === 'fetch') fetchEvent = listener
   } }
   runInNewContext(source, { URL, Response, revision, packs, self, caches, fetch })
-  return async (data, onReport = () => {}) => {
+  const send = async (data, onReport = () => {}) => {
     let completion
     let report
     message({
@@ -44,6 +47,15 @@ function createWorker(revision, caches, fetch) {
     await completion
     return report
   }
+  send.fetch = (path) => {
+    let response
+    fetchEvent({
+      request: new Request(new URL(path, scope)),
+      respondWith: (value) => { response = value },
+    })
+    return response
+  }
+  return send
 }
 
 test('retries a saved extension after partial upgrade and carries it to the following revision', async () => {
@@ -87,6 +99,24 @@ test('retries a saved extension after partial upgrade and carries it to the foll
 
 const saveCore = { type: 'study-offline-save', packs: [] }
 const saveScenery = { ...saveCore, packs: ['scenery'] }
+
+test('reads a saved work without a network request and prioritizes a newer revision', async () => {
+  const caches = createCacheStorage()
+  const saveWorks = { ...saveCore, packs: ['works'] }
+  let networkReads = 0
+  const first = createWorker('A', caches, async (request) => {
+    if (typeof request !== 'string') networkReads += 1
+    return new Response('old')
+  })
+  assert.equal((await first(saveWorks)).packs.works.saved, true)
+  assert.equal(await (await first.fetch(work)).text(), 'old')
+  assert.equal(networkReads, 0, 'saved works must not depend on the network')
+
+  const next = createWorker('B', caches, async () => new Response('new'))
+  assert.equal(await (await next.fetch(work)).text(), 'new')
+  assert.equal((await next(saveWorks)).packs.works.saved, true)
+  assert.equal(await (await next.fetch(work)).text(), 'new')
+})
 
 for (const failFirst of [false, true]) {
   test(`concurrent tabs preserve both save requests, first fails: ${failFirst}`, async () => {

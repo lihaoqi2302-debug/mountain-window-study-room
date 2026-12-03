@@ -5,6 +5,7 @@ const marker = new URL('.offline-ready', scope).href
 const packKey = (name) => family + revision + ':' + name
 const urlFor = (path) => new URL(path, scope).href
 const resources = new Set(Object.values(packs).flatMap(({ files }) => files.map(({ path }) => urlFor(path))))
+const works = new Set(packs.works?.files.map(({ path }) => urlFor(path)))
 let pendingOperation
 // Reuse across revisions only for build-versioned files: Vite assets/ chunks, names that
 // carry a 12-hex content hash, or a versioned pdf-x.y.z/ directory. Unhashed files
@@ -53,8 +54,9 @@ function queueOperation(work, notify) {
   })
 }
 
-async function cached(url) {
-  for (const { cache } of await savedPacks()) {
+async function cached(url, requiredRevision) {
+  for (const { cache, revision: savedRevision } of await savedPacks()) {
+    if (requiredRevision && savedRevision !== requiredRevision) continue
     const response = await cache.match(url)
     if (response) return response
   }
@@ -192,6 +194,12 @@ self.addEventListener('fetch', (event) => {
   }
   event.respondWith((async () => {
     if (!navigation && staticFile) return await cached(key) ?? fetch(request)
+    if (works.has(key)) {
+      // Published filenames remain stable. Prefer a saved copy of this
+      // revision while keeping older copies as network-failure fallbacks.
+      const current = await cached(key, revision)
+      if (current) return current
+    }
     try {
       const response = await fetch(request)
       return !response.ok ? await cached(key) ?? response : response
