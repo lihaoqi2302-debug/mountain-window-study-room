@@ -6,6 +6,7 @@ import { createBotanicalMaterials, createBotanicalPlant, createBentwoodRack } fr
 import { createBoundVolume } from './shelf-inspection.js';
 import { createHearthFlame } from './hearth-flame.js';
 import { buildFirebed, addSpareFirewood } from './fireplace-craft.js';
+import { installWindowCurtains, installWindowJoinery, WINDOW_GRID } from './window-craft.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -732,6 +733,13 @@ export function buildRoom(scene, { coverTexture, quality = 'high', reducedMotion
         float ripple = .62 + .19 * sin(paneUv.x * 87. + paneUv.y * 13.)
                             + .13 * sin(paneUv.x * 221. + paneUv.y * 27.);
         float frost = (exp(-edge.x * 34.) * .073 + exp(-paneUv.y * 15.) * .105) * ripple;
+        vec2 grid = paneUv * vec2(${WINDOW_GRID.columns}.0, ${WINDOW_GRID.rows}.0);
+        vec2 pane = fract(grid);
+        float grain = .61 + .22 * sin(pane.x * 45. + pane.y * 15. + dot(floor(grid), vec2(4., 2.)))
+                          + .13 * sin(pane.x * 118. + pane.y * 31.);
+        float wetCorners = exp(-min(pane.x, 1. - pane.x) * 23.);
+        frost += (.064 * exp(-pane.y * 24.) * (.53 + .47 * wetCorners)
+                  + .018 * wetCorners) * grain;
         float mist = (.27 + .73 * night) * frost;
         float base = .042 + mist;
         float droplets = 0.;
@@ -751,12 +759,7 @@ export function buildRoom(scene, { coverTexture, quality = 'high', reducedMotion
       }`,
   });
   winScope.put(flag(windowPane, false, false), planeGeo(WIN_W, WIN_H), { p: [glassX, (WIN.y0 + WIN.y1) / 2, WIN_CZ], r: [0, Math.PI / 2, 0] });
-  for (const fz of [1 / 3, 2 / 3]) {
-    winScope.put(M.shelf, boxGeo(0.05, WIN_H, 0.05), { p: [-4.27, (WIN.y0 + WIN.y1) / 2, WIN.z0 + WIN_W * fz] });
-  }
-  for (const fy of [0.25, 0.5, 0.75]) {
-    winScope.put(M.shelf, boxGeo(0.05, 0.05, WIN_W), { p: [-4.27, WIN.y0 + WIN_H * fy, WIN_CZ] });
-  }
+  installWindowJoinery(winScope, M, WIN, glassX);
 
   // the night itself
   const sky = new THREE.Mesh(new THREE.SphereGeometry(45,128,64), M.sky);
@@ -771,40 +774,7 @@ export function buildRoom(scene, { coverTexture, quality = 'high', reducedMotion
   cityGlow.position.set(-5.05, 0.95, WIN_CZ - 0.35);
   winScope.group.add(cityGlow);
 
-  // curtain rod (only as long as the opening allows)
-  const rodY = 3.42;
-  const rodLen = 2.74;
-  winScope.put(M.brass, cylGeo(0.018, 0.018, rodLen, 12), { p: [-4.02, rodY, WIN_CZ], r: [Math.PI / 2, 0, 0] });
-  winScope.put(M.brass, sphGeo(0.035, 12), { p: [-4.02, rodY, WIN_CZ - rodLen / 2 - 0.02] });
-  winScope.put(M.brass, sphGeo(0.035, 12), { p: [-4.02, rodY, WIN_CZ + rodLen / 2 + 0.02] });
-
-  // Top is pinched into the rings, while wider folds pool slightly at the hem.
-  const curtainHeight = rodY - .021;
-  const curtain = (zCenter, width, flip) => {
-    const g = planeGeo(width, curtainHeight, 56, 54);
-    const pos = g.attributes.position;
-    const colors = new Float32Array(pos.count * 3);
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i), y = pos.getY(i);
-      const u = x / width + .5, v = y / curtainHeight + .5;
-      const phase = u * 6.8 * Math.PI + (flip ? 1.2 : 0)
-        + .65*Math.sin(u*6.2+.4) + .39*Math.sin(v*3.8+u*5.1);
-      const hem = (1-v) ** 22;
-      const fold = (.058+.024*Math.sin(u*5.4+v*2.8)) * Math.sin(phase)
-        + .021*Math.sin(phase*1.72+.6) + .026*Math.sin(v*Math.PI);
-      pos.setXYZ(i, x * (1+.16*(1-v)+.052*hem) + Math.sin(v*5+u)*.022,
-        y + hem*(.007+.024*Math.sin(phase)**2),
-        fold + hem*(.049+.024*Math.cos(phase)));
-      const edge = Math.exp(-(flip ? 1-u : u)*17);
-      const shade = .92 + .08*Math.sin(phase);
-      colors.set([shade-.085*edge,shade-.031*edge,shade+.11*edge],i*3);
-    }
-    g.setAttribute('color',new THREE.BufferAttribute(colors,3));
-    g.computeVertexNormals();
-    winScope.put(M.curtain, g, { p: [-4.02, curtainHeight / 2, zCenter], r: [0, Math.PI / 2, 0] });
-  };
-  curtain(WIN_CZ - 1.06, 0.62, false);
-  curtain(WIN_CZ + 1.04, 0.66, true);
+  installWindowCurtains(winScope, M, WIN_CZ);
 
   markBuild?.('shell-ready');
 
