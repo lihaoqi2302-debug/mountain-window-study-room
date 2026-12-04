@@ -27,10 +27,14 @@ export function installTeaVisit({ renderer, mainScene, getState, canEnter, onEnt
   const ray = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
   const contact = new THREE.Vector3();
+  const pickHits = [];
   const held = new Map();
   const playhead = new THREE.Vector3(), sipTilt = new THREE.Quaternion();
   const sipOrientation = new THREE.Quaternion();
   const sipEuler = new THREE.Euler();
+  const inverseCup = new THREE.Quaternion(), upInCup = new THREE.Vector3();
+  const flatLiquid = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0), -Math.PI/2);
+  const liquidPoint = new THREE.Vector3();
   const reach = 1.36;
   let room, loading, seat, peers = [], drag, visible = false, frameReady = false;
   let walker, walking = false, standingView, locked = false, firstLockedMotion = false;
@@ -282,9 +286,35 @@ export function installTeaVisit({ renderer, mainScene, getState, canEnter, onEnt
 
   function changeLiquid(item, sips) {
     item.sips = sips;
-    item.liquid.visible = sips < 4;
-    item.liquid.position.y = .044 - sips * .007;
-    item.liquid.scale.setScalar(1 - sips * .07);
+    updateLiquid(item);
+  }
+
+  function updateLiquid({ cup, liquid, liquidRim, sips }) {
+    inverseCup.copy(cup.quaternion).invert();
+    upInCup.set(0,1,0).applyQuaternion(inverseCup);
+    const upright = Math.max(.1, upInCup.y);
+    // A free surface stays level with the room and recedes below the low side of the rim.
+    const lip = .053 - (.047 * Math.hypot(upInCup.x, upInCup.z) + .002) / upright;
+    const level = Math.min(.044 - sips * .007, lip);
+    liquid.visible = sips < 4 && level > .014;
+    if (!liquid.visible) return;
+    liquid.position.y = level;
+    liquid.quaternion.copy(inverseCup).multiply(flatLiquid);
+    const positions = liquid.geometry.getAttribute('position');
+    for (let i = 1; i < positions.count; i++) {
+      const x = liquidRim[3*i], y = liquidRim[3*i+1];
+      liquidPoint.set(x,y,0).applyQuaternion(liquid.quaternion);
+      let inner = 0, outer = 1.10;
+      for (let step = 0; step < 7; step++) {
+        const k = (inner+outer)/2;
+        const h = level + k * liquidPoint.y;
+        const radius = h < .030 ? .028 + (h - .012) * .83 : .043 + (h - .030) * .23;
+        if (h >= .012 && h <= .050 && Math.hypot(liquidPoint.x, liquidPoint.z) * k <= radius - .0008) inner = k;
+        else outer = k;
+      }
+      positions.setXYZ(i,x*inner,y*inner,0);
+    }
+    positions.needsUpdate = true;
   }
 
   function cancelSip() {
@@ -292,6 +322,7 @@ export function installTeaVisit({ renderer, mainScene, getState, canEnter, onEnt
     if (!serving) return;
     serving.cup.position.copy(serving.rest);
     serving.cup.quaternion.identity();
+    updateLiquid(serving);
     serving.vessel.castShadow = true;
     room.shadow.needsUpdate = true;
     serving = null;
@@ -333,6 +364,7 @@ export function installTeaVisit({ renderer, mainScene, getState, canEnter, onEnt
     serving.cup.position.y += Math.sin(Math.PI * blend) * .09;
     sipTilt.setFromEuler(sipEuler.set(-tilt * .74, 0, tilt * .10));
     serving.cup.quaternion.identity().slerp(sipOrientation.copy(camera.quaternion).multiply(sipTilt), blend);
+    updateLiquid(serving);
     if (sipTime >= 1.94) {
       changeLiquid(serving, serving.sips + 1);
       cancelSip();
@@ -360,12 +392,17 @@ export function installTeaVisit({ renderer, mainScene, getState, canEnter, onEnt
   function interact(x, y) {
     pointer.set(x, y);
     ray.setFromCamera(pointer, room.camera);
-    let closest, distance = walking ? 1.65 ** 2 : Infinity;
-    for (const candidate of room.bounds) {
-      if (candidate.key === seat?.key || !ray.ray.intersectBox(candidate.box, contact)) continue;
-      const next = contact.distanceToSquared(ray.ray.origin);
-      if (next < distance) { closest = candidate.key; distance = next; }
-    }
+    ray.far = walking ? 1.65 : Infinity;
+    const nearTarget = room.bounds.some(candidate => candidate.key !== seat?.key
+      && ray.ray.intersectBox(candidate.box, contact)
+      && contact.distanceToSquared(ray.ray.origin) <= ray.far ** 2);
+    if (!nearTarget) return;
+    pickHits.length = 0;
+    ray.intersectObjects(room.pickSurfaces, false, pickHits);
+    const hit = pickHits[0];
+    if (!hit) return;
+    const { teaPick, teaPickSpans } = hit.object.userData;
+    const closest = teaPick ?? teaPickSpans?.find(({start,end}) => hit.faceIndex >= start && hit.faceIndex < end)?.key;
     if (closest === 'book') onRead();
     else if (closest?.startsWith('tea-cup-')) sip(closest);
     else if (closest) choose(closest);
@@ -394,6 +431,7 @@ export function installTeaVisit({ renderer, mainScene, getState, canEnter, onEnt
   function openOverlay(type) {
     stopWalking();
     resetInput();
+    cancelSip();
     reveal(type);
   }
 
@@ -460,7 +498,7 @@ export function installTeaVisit({ renderer, mainScene, getState, canEnter, onEnt
   surface.addEventListener('pointerup', event => {
     if (locked && event.button === 0) { interact(0, 0); return; }
     if (drag?.id !== event.pointerId) return;
-    const click = drag.distance < 7;
+    const click = drag.distance + Math.abs(event.clientX - drag.x) + Math.abs(event.clientY - drag.y) < 7;
     drag = null;
     if (!click || !room) return;
     interact(event.clientX / window.innerWidth * 2 - 1, 1 - event.clientY / window.innerHeight * 2);
