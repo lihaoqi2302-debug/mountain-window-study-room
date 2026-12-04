@@ -1,6 +1,7 @@
 // The room uses the bookshop's renderer and Three.js instance, loaded only on entry.
 export function buildTeaRoom({ THREE, RoundedBoxGeometry, mergeGeometries, textures, environment, panorama, low }) {
   const scene = new THREE.Scene();
+  scene.name = 'mountain-window-tea-room';
   scene.background = new THREE.Color('#243749');
   scene.environment = environment;
   scene.environmentIntensity = .64;
@@ -129,7 +130,7 @@ export function buildTeaRoom({ THREE, RoundedBoxGeometry, mergeGeometries, textu
   function turn(material, position, profile, rotation) {
     put(material, latheGeometry(profile), position, rotation);
   }
-  function ceramic(position, profile, base, rim, smooth = false) {
+  function ceramicGeometry(profile, base, rim, smooth = false) {
     const geo = latheGeometry(profile, smooth);
     const color = new THREE.Color(), bottom = new THREE.Color(base), top = new THREE.Color(rim);
     const attribute = geo.getAttribute('position'), colors = new Float32Array(attribute.count * 3);
@@ -142,7 +143,10 @@ export function buildTeaRoom({ THREE, RoundedBoxGeometry, mergeGeometries, textu
       color.toArray(colors, i * 3);
     }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    put(glaze, geo, position);
+    return geo;
+  }
+  function ceramic(position, profile, base, rim, smooth = false) {
+    put(glaze, ceramicGeometry(profile, base, rim, smooth), position);
   }
 
   const roomDepth = 5.16, wallZ = -2.43, left = -2.52, right = 2.52;
@@ -387,13 +391,25 @@ export function buildTeaRoom({ THREE, RoundedBoxGeometry, mergeGeometries, textu
   const spoutMaterial = standard('#6e806f', { roughness: .44 });
   tube(spoutMaterial, [[-.679,.834,-.608],[-.616,.844,-.615],[-.583,.878,-.632],[-.565,.922,-.646]], .023);
   rod(iron,[-.565,.917,-.644],[-.561,.927,-.648],.012,.012,22);
+  const cups = [];
   for (const [index, [x, z]] of [[-.930,-.391],[-.455,-.482]].entries()) {
     const y = tray.y + .010;
     turn(clay,[x,y,z],[[0,0],[.060,0],[.066,.005],[.059,.014],[.036,.017],[0,.018]]);
-    ceramic([x,y+.015,z],[[.027,0],[.031,.003],[.039,.008],[.050,.023],[.054,.045],[.053,.053],
+    const cup = new THREE.Group();
+    cup.name = 'tea-cup-' + (index + 1);
+    cup.position.set(x, y + .015, z);
+    const vessel = new THREE.Mesh(ceramicGeometry([[.027,0],[.031,.003],[.039,.008],[.050,.023],[.054,.045],[.053,.053],
       [.050,.056],[.047,.053],[.048,.047],[.043,.030],[.033,.015],[.026,.010],[0,.010]],
-      index ? '#88715c' : '#6e7c71', index ? '#bb9f78' : '#9cae99');
-    turn(tea,[x,y+.053,z],[[0,0],[.043,0],[.046,.001],[.047,.001]]);
+      index ? '#88715c' : '#6e7c71', index ? '#bb9f78' : '#9cae99'), glaze);
+    vessel.castShadow = true;
+    vessel.receiveShadow = true;
+    const liquid = new THREE.Mesh(new THREE.CircleGeometry(.046, low ? 28 : 48), tea);
+    liquid.name = 'tea-liquid';
+    liquid.rotation.x = -Math.PI / 2;
+    liquid.position.y = .044;
+    cup.add(vessel, liquid);
+    scene.add(cup);
+    cups.push({ cup, vessel, liquid, rest: cup.position.clone(), sips: 0, key: cup.name });
   }
 
   const bookX = .243, bookZ = -.383, bookY = table.y + .011;
@@ -469,10 +485,24 @@ export function buildTeaRoom({ THREE, RoundedBoxGeometry, mergeGeometries, textu
   const overview = { eye: [1.58, 1.52, 2.54], look: [-.27, 1.15, -1.36] };
   const tightOverview = { eye: [.76, 1.55, 2.51], look: [-.29, 1.24, -1.15] };
   const camera = new THREE.PerspectiveCamera(52, 1, .035, 60);
-  const bounds = seats.map(({x, z, key}) => ({ key, box: new THREE.Box3(
-    new THREE.Vector3(x - .31, .27, z - .27), new THREE.Vector3(x + .31, .97, z + .32)) }));
+  const collisionBox = (min, max) => new THREE.Box3(new THREE.Vector3(...min), new THREE.Vector3(...max));
+  const chairBounds = seats.map(({x, z, key}) => ({ key, box: collisionBox(
+    [x - .34, .04, z - .30], [x + .34, .99, z + .35]) }));
+  const bounds = [...chairBounds];
   bounds.push({ key: 'book', box: new THREE.Box3(
     new THREE.Vector3(bookX - .18, bookY - .004, bookZ - .13),
     new THREE.Vector3(bookX + .18, bookY + .031, bookZ + .13)) });
-  return { scene, camera, seats, overview, tightOverview, bounds, shadow: warmth.shadow };
+  for (const cup of cups) {
+    const { x, y, z } = cup.rest;
+    bounds.push({ key: cup.key, box: collisionBox([x - .065, y, z - .065], [x + .065, y + .063, z + .065]) });
+  }
+  const walking = {
+    bounds: collisionBox([-2.43, .05, -2.27], [2.43, 2.81, 2.60]),
+    obstacles: [
+      collisionBox([table.x - 1.025, .03, table.z - .48], [table.x + 1.025, table.y, table.z + .48]),
+      collisionBox([cabinetX - .48, .03, cabinetZ - .26], [cabinetX + .48, 1.7, cabinetZ + .29]),
+      ...chairBounds.map(chair => chair.box),
+    ],
+  };
+  return { scene, camera, seats, overview, tightOverview, bounds, walking, cups, shadow: warmth.shadow };
 }

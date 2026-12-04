@@ -971,10 +971,7 @@ function onWheel(ev) {
 function onKeyDown(ev) {
   if (APP.state.importing || ['loading','intro'].includes(APP.state.mode)) return;
   if (teaVisit?.visible) {
-    if (ev.key === 'Escape' && !ev.repeat) {
-      ev.preventDefault();
-      teaVisit.close();
-    }
+    teaVisit.keydown(ev);
     return;
   }
   if ($('#roomTools')?.classList.contains('is-open')) {
@@ -2002,6 +1999,7 @@ function wireCanvas() {
   el.tabIndex = -1;
   el.addEventListener('webglcontextlost',event=>{
     event.preventDefault();APP.state.contextLost=true;clearWalkInput();
+    teaVisit?.resetInput();
     const status=$('#graphicStatus');if(status){status.hidden=false;status.querySelector('p').textContent='画面暂时中断，正在等待图形恢复…';}
   });
   el.addEventListener('webglcontextrestored',()=>{
@@ -2371,6 +2369,7 @@ async function boot() {
           },
           reveal: studyCompanion.reveal,
           toast: showToast,
+          walkKeys,
         });
         if (teaVisit) room.door.userData.interaction = 'tea-room';
       }

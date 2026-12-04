@@ -3,8 +3,9 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as textures from './textures.js';
 import { landscapeTexture } from './scenery.js';
+import { createWalker } from './walking.js';
 
-export function installTeaVisit({ renderer, mainScene, getState, canEnter, onEnter, onLeave, onRead, reveal, toast }) {
+export function installTeaVisit({ renderer, mainScene, getState, canEnter, onEnter, onLeave, onRead, reveal, toast, walkKeys }) {
   const asset = window.__ASSETS__?.teaRoom;
   if (!asset) return null;
 
@@ -14,6 +15,8 @@ export function installTeaVisit({ renderer, mainScene, getState, canEnter, onEnt
   const entry = $('#btnTeaRoom');
   entry.hidden = false;
   const exit = $('#teaExit');
+  const walkButton = $('#teaWalk');
+  const drinkButton = $('#teaDrink');
   const seatButtons = [...panel.querySelectorAll('[data-tea-seat]')];
   const shelf = $('#teaShelf');
   shelf.hidden = window.__ASSETS__.edition?.trial !== true;
@@ -23,7 +26,15 @@ export function installTeaVisit({ renderer, mainScene, getState, canEnter, onEnt
   const dragRotation = new THREE.Euler(0, 0, 0, 'YXZ');
   const ray = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
+  const contact = new THREE.Vector3();
+  const held = new Map();
+  const playhead = new THREE.Vector3(), sipTilt = new THREE.Quaternion();
+  const sipOrientation = new THREE.Quaternion();
+  const sipEuler = new THREE.Euler();
+  const reach = 1.36;
   let room, loading, seat, peers = [], drag, visible = false, frameReady = false;
+  let walker, walking = false, standingView, locked = false, firstLockedMotion = false;
+  let serving, pendingSip, sipTime = 0;
 
   function focusEntry() {
     const tool = window.matchMedia('(max-width: 880px)').matches ? $('#roomMenu') : entry;
@@ -37,7 +48,11 @@ export function installTeaVisit({ renderer, mainScene, getState, canEnter, onEnt
     document.body.toggleAttribute('data-tea-room', value);
     renderer.domElement.setAttribute('aria-label', value ? '山窗茶室 3D 场景' : '3D 温馨书屋场景');
     if (value) exit.focus({ preventScroll: true });
-    else drag = null;
+    else {
+      resetInput();
+      cancelSip();
+      unlockPointer();
+    }
   }
 
   function occupied(candidate, otherThanClaim = false) {
@@ -53,7 +68,7 @@ export function installTeaVisit({ renderer, mainScene, getState, canEnter, onEnt
       button.setAttribute('aria-pressed', String(item === seat));
       button.textContent = taken ? button.dataset.label + ' · 有人' : button.dataset.label;
     }
-    $('#teaOverview').setAttribute('aria-pressed', String(!seat));
+    $('#teaOverview').setAttribute('aria-pressed', String(!seat && !walking && !standingView));
   }
 
   function choose(key) {
@@ -62,6 +77,9 @@ export function installTeaVisit({ renderer, mainScene, getState, canEnter, onEnt
       toast('这张椅子有人坐了');
       return;
     }
+    stopWalking(false);
+    cancelSip();
+    standingView = null;
     seat = candidate;
     dragRotation.set(0, 0, 0, 'YXZ');
     syncSeats();
@@ -96,6 +114,7 @@ export function installTeaVisit({ renderer, mainScene, getState, canEnter, onEnt
       if (!canEnter()) { panorama?.dispose(); return; }
       room = mod.buildTeaRoom({ THREE, RoundedBoxGeometry, mergeGeometries, textures,
         environment: mainScene.environment, panorama, low: getState().quality === 'low' });
+      walker = createWalker(room.walking);
       onEnter(room.scene);
       frameReady = false;
       choose(null);
@@ -119,10 +138,13 @@ export function installTeaVisit({ renderer, mainScene, getState, canEnter, onEnt
 
   function close() {
     if (!room) return;
+    stopWalking(false);
     onLeave();
     setVisible(false);
     release();
     room = null;
+    walker = null;
+    standingView = null;
     seat = null;
     frameReady = false;
     drag = null;
@@ -137,15 +159,23 @@ export function installTeaVisit({ renderer, mainScene, getState, canEnter, onEnt
   function updateCamera(dt, snap = false) {
     const camera = room.camera, aspect = window.innerWidth / window.innerHeight;
     const compact = aspect < .9;
-    const view = seat ?? (compact ? room.tightOverview : room.overview);
-    eye.fromArray(view.eye);
-    aim.fromArray(view.look);
-    toward.subVectors(aim, eye).applyEuler(dragRotation);
     const blend = snap || getState().reducedMotion ? 1 : 1 - Math.exp(-9 * dt);
-    camera.position.lerp(eye, blend);
-    direction.lerp(toward, blend);
-    camera.lookAt(aim.copy(camera.position).add(direction));
-    const desiredFov = compact ? (seat ? 66 : 69) : 54;
+    if (walking) {
+      const input = {};
+      for (const action of held.values()) input[action] = true;
+      const body = walker.update(dt, input);
+      camera.position.copy(body.position);
+      camera.quaternion.copy(body.quaternion);
+    } else {
+      const view = seat ?? standingView ?? (compact ? room.tightOverview : room.overview);
+      eye.fromArray(view.eye);
+      aim.fromArray(view.look);
+      toward.subVectors(aim, eye).applyEuler(dragRotation);
+      camera.position.lerp(eye, blend);
+      direction.lerp(toward, blend);
+      camera.lookAt(aim.copy(camera.position).add(direction));
+    }
+    const desiredFov = walking ? 62 : compact ? (seat ? 66 : 69) : 54;
     const fov = snap || getState().reducedMotion ? desiredFov : THREE.MathUtils.damp(camera.fov, desiredFov, 10, dt);
     if (camera.aspect !== aspect || Math.abs(camera.fov - fov) > .002) {
       camera.aspect = aspect;
@@ -157,6 +187,7 @@ export function installTeaVisit({ renderer, mainScene, getState, canEnter, onEnt
   function render(dt) {
     if (!room || !visible) return false;
     updateCamera(dt);
+    advanceSip(dt);
     if (room.shadow.needsUpdate) renderer.shadowMap.needsUpdate = true;
     renderer.render(room.scene, room.camera);
     if (!frameReady) {
@@ -178,18 +209,239 @@ export function installTeaVisit({ renderer, mainScene, getState, canEnter, onEnt
 
   function pose() {
     if (!room) return null;
+    if (walking || standingView) {
+      const { x, y, z } = walker.position;
+      const { x: dx, z: dz } = walker.direction;
+      return { space: 'tea', x, y: Math.max(.05, y - 1.60), z, yaw: Math.atan2(dx, dz) };
+    }
     if (!seat) return { space: 'tea', x: 1.47, z: 2.32, y: .025, yaw: Math.PI };
     return { space: 'tea', x: seat.x, z: seat.z, y: .49, yaw: Math.PI, seat: 'armchair', teaClaim: claim };
   }
 
+  function resetInput() {
+    held.clear();
+    drag = null;
+    walker?.stop();
+  }
+
+  function unlockPointer() {
+    locked = false;
+    if (document.pointerLockElement === surface) document.exitPointerLock();
+  }
+
+  function setWalking(value) {
+    walking = value;
+    panel.toggleAttribute('data-walking', value);
+    walkButton.setAttribute('aria-pressed', String(value));
+    walkButton.textContent = value ? '停下' : '行走';
+  }
+
+  function stopWalking(keepView = true) {
+    if (!walking) return;
+    if (keepView) {
+      const camera = room.camera;
+      standingView = { eye: camera.position.toArray(), look: camera.getWorldDirection(new THREE.Vector3()).add(camera.position).toArray() };
+      dragRotation.set(0, 0, 0, 'YXZ');
+      camera.getWorldDirection(direction);
+    }
+    resetInput();
+    setWalking(false);
+    unlockPointer();
+    syncSeats();
+  }
+
+  function toggleWalking() {
+    if (walking) {
+      stopWalking();
+      walkButton.focus({ preventScroll: true });
+      return;
+    }
+    cancelSip();
+    resetInput();
+    walker.place(room.camera.position, room.camera.quaternion);
+    seat = null;
+    standingView = null;
+    setWalking(true);
+    syncSeats();
+    surface.focus({ preventScroll: true });
+    if (matchMedia('(pointer: coarse)').matches) {
+      toast('按住方向键行走，拖动画面环视', 2400);
+      return;
+    }
+    try {
+      surface.requestPointerLock?.()?.catch?.(() => {});
+    } catch { /* Drag-look is available without pointer lock. */ }
+    toast('WASD 移动 · 对准茶杯按 E · Esc 停下', 3000);
+  }
+
+  function reachCup(cup) {
+    if (seat) return true;
+    const from = walking ? walker.position : room.camera.position;
+    return Math.hypot(cup.rest.x - from.x, cup.rest.z - from.z) < reach;
+  }
+
+  function changeLiquid(item, sips) {
+    item.sips = sips;
+    item.liquid.visible = sips < 4;
+    item.liquid.position.y = .044 - sips * .007;
+    item.liquid.scale.setScalar(1 - sips * .07);
+  }
+
+  function cancelSip() {
+    pendingSip = null;
+    if (!serving) return;
+    serving.cup.position.copy(serving.rest);
+    serving.cup.quaternion.identity();
+    serving.vessel.castShadow = true;
+    room.shadow.needsUpdate = true;
+    serving = null;
+    sipTime = 0;
+  }
+
+  function startSip(item) {
+    if (item.sips >= 4) {
+      changeLiquid(item, 0);
+      toast('已添上一杯茶', 1700);
+      return;
+    }
+    if (getState().reducedMotion) {
+      changeLiquid(item, item.sips + 1);
+      toast('喝了一口茶', 1700);
+      return;
+    }
+    resetInput();
+    serving = item;
+    serving.vessel.castShadow = false;
+    room.shadow.needsUpdate = true;
+  }
+
+  function advanceSip(dt) {
+    if (pendingSip && room.camera.position.distanceTo(eye.fromArray(seat.eye)) < .09) {
+      const item = pendingSip;
+      pendingSip = null;
+      startSip(item);
+    }
+    if (!serving) return;
+    sipTime += dt;
+    const ease = THREE.MathUtils.smoothstep;
+    const blend = ease(sipTime, 0, .64) * (1 - ease(sipTime, 1.19, 1.94));
+    const tilt = ease(sipTime, .55, .93) * (1 - ease(sipTime, 1.04, 1.56));
+    const camera = room.camera;
+    playhead.set(.10, -.19 + tilt * .065, -.40 + tilt * .08)
+      .applyQuaternion(camera.quaternion).add(camera.position);
+    serving.cup.position.lerpVectors(serving.rest, playhead, blend);
+    serving.cup.position.y += Math.sin(Math.PI * blend) * .09;
+    sipTilt.setFromEuler(sipEuler.set(-tilt * .74, 0, tilt * .10));
+    serving.cup.quaternion.identity().slerp(sipOrientation.copy(camera.quaternion).multiply(sipTilt), blend);
+    if (sipTime >= 1.94) {
+      changeLiquid(serving, serving.sips + 1);
+      cancelSip();
+      toast('喝了一口茶', 1700);
+    }
+  }
+
+  function sip(key) {
+    if (serving || pendingSip) return;
+    if (!seat && !walking && !standingView) {
+      const free = room.seats.find(candidate => !occupied(candidate));
+      if (free) {
+        choose(free.key);
+        pendingSip = room.cups.find(item => item.key === key) ?? room.cups[room.seats.indexOf(seat)];
+        return;
+      }
+    }
+    const item = room.cups.find(item => item.key === key) ?? (seat
+      ? room.cups[room.seats.indexOf(seat)] : room.cups.reduce((a, b) =>
+        a.rest.distanceToSquared(room.camera.position) < b.rest.distanceToSquared(room.camera.position) ? a : b));
+    if (reachCup(item)) startSip(item);
+    else toast('走近茶桌，就能端起杯子', 2200);
+  }
+
+  function interact(x, y) {
+    pointer.set(x, y);
+    ray.setFromCamera(pointer, room.camera);
+    let closest, distance = walking ? 1.65 ** 2 : Infinity;
+    for (const candidate of room.bounds) {
+      if (candidate.key === seat?.key || !ray.ray.intersectBox(candidate.box, contact)) continue;
+      const next = contact.distanceToSquared(ray.ray.origin);
+      if (next < distance) { closest = candidate.key; distance = next; }
+    }
+    if (closest === 'book') onRead();
+    else if (closest?.startsWith('tea-cup-')) sip(closest);
+    else if (closest) choose(closest);
+  }
+
+  function keydown(event) {
+    if (event.altKey || event.metaKey || event.ctrlKey || event.isComposing) return;
+    if (event.key === 'Escape' && !event.repeat) {
+      event.preventDefault();
+      if (walking) {
+        stopWalking();
+        walkButton.focus({ preventScroll: true });
+      } else close();
+    } else if (event.code === 'KeyV' && !event.repeat) {
+      event.preventDefault();
+      toggleWalking();
+    } else if (walking && event.code === 'KeyE' && !event.repeat) {
+      event.preventDefault();
+      interact(0, 0);
+    } else if (walking && walkKeys[event.code] && walkKeys[event.code] !== 'jump') {
+      event.preventDefault();
+      if (!event.repeat && !serving) held.set(event.code, walkKeys[event.code]);
+    }
+  }
+
+  function openOverlay(type) {
+    stopWalking();
+    resetInput();
+    reveal(type);
+  }
+
+  document.addEventListener('pointerlockchange', () => {
+    if (document.pointerLockElement === surface) {
+      if (!walking || !visible) { unlockPointer(); return; }
+      locked = true;
+      firstLockedMotion = true;
+    } else if (locked) {
+      stopWalking();
+      walkButton.focus({ preventScroll: true });
+    }
+  });
+  document.addEventListener('mousemove', event => {
+    if (!locked || !visible) return;
+    const { movementX, movementY } = event;
+    if (firstLockedMotion) {
+      firstLockedMotion = false;
+      if (Math.abs(movementX) + Math.abs(movementY) > 90) return;
+    }
+    walker.look(movementX, movementY);
+  });
+  window.addEventListener('keyup', event => { held.delete(event.code); });
+  window.addEventListener('blur', resetInput);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) resetInput(); });
+  for (const button of panel.querySelectorAll('[data-tea-move]')) {
+    button.addEventListener('pointerdown', event => {
+      if (!walking || serving || event.button !== 0) return;
+      event.preventDefault();
+      held.set(event.pointerId, button.dataset.teaMove);
+      button.setPointerCapture(event.pointerId);
+    });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      button.addEventListener(type, event => held.delete(event.pointerId));
+    }
+  }
+
   entry.addEventListener('click', () => void open());
   exit.addEventListener('click', close);
+  walkButton.addEventListener('click', toggleWalking);
+  drinkButton.addEventListener('click', () => sip());
   $('#teaOverview').addEventListener('click', () => choose(null));
   for (const button of seatButtons) button.addEventListener('click', () => choose(button.dataset.teaSeat));
   $('#teaRead').addEventListener('click', onRead);
-  shelf.addEventListener('click', () => reveal('published-shelf'));
-  $('#teaCompanions').addEventListener('click', () => reveal('panel'));
+  shelf.addEventListener('click', () => openOverlay('published-shelf'));
+  $('#teaCompanions').addEventListener('click', () => openOverlay('panel'));
   surface.addEventListener('pointerdown', event => {
+    if (locked) return;
     if (drag || event.button !== 0) return;
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY, distance: 0 };
     surface.setPointerCapture(event.pointerId);
@@ -199,29 +451,23 @@ export function installTeaVisit({ renderer, mainScene, getState, canEnter, onEnt
     const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
     drag.x = event.clientX; drag.y = event.clientY;
     drag.distance += Math.abs(dx) + Math.abs(dy);
-    dragRotation.y = THREE.MathUtils.clamp(dragRotation.y - dx * .004, -.86, .86);
-    dragRotation.x = THREE.MathUtils.clamp(dragRotation.x - dy * .004, -.61, .51);
+    if (walking) walker.look(dx, dy);
+    else {
+      dragRotation.y = THREE.MathUtils.clamp(dragRotation.y - dx * .004, -.86, .86);
+      dragRotation.x = THREE.MathUtils.clamp(dragRotation.x - dy * .004, -.61, .51);
+    }
   });
   surface.addEventListener('pointerup', event => {
+    if (locked && event.button === 0) { interact(0, 0); return; }
     if (drag?.id !== event.pointerId) return;
     const click = drag.distance < 7;
     drag = null;
     if (!click || !room) return;
-    pointer.set(event.clientX / window.innerWidth * 2 - 1, 1 - event.clientY / window.innerHeight * 2);
-    ray.setFromCamera(pointer, room.camera);
-    let closest, distance = Infinity;
-    const hit = new THREE.Vector3();
-    for (const candidate of room.bounds) {
-      if (candidate.key === seat?.key || !ray.ray.intersectBox(candidate.box, hit)) continue;
-      const next = hit.distanceToSquared(ray.ray.origin);
-      if (next < distance) { closest = candidate.key; distance = next; }
-    }
-    if (closest === 'book') onRead();
-    else if (closest) choose(closest);
+    interact(event.clientX / window.innerWidth * 2 - 1, 1 - event.clientY / window.innerHeight * 2);
   });
   surface.addEventListener('lostpointercapture', () => { drag = null; });
 
-  return { open, close, render, pose, setPeers, syncVisibility,
+  return { open, close, render, pose, setPeers, syncVisibility, keydown, resetInput,
     get visible() { return visible; },
     invalidateShadow() { if (room) room.shadow.needsUpdate = true; },
   };

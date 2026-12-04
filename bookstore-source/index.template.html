@@ -3094,8 +3094,19 @@ body[data-seated="true"] #exploreHint{visibility:hidden;}
     #teaRoom button:focus-visible { outline: 2px solid #f5cd86; outline-offset: -2px; }
     #teaRoom #teaRead { color: #33271a; background: #e7d4ae; }
     #teaRoom #teaExit { border-color: #c4aa7d82; background: #241e18ed; }
+    #teaAim { display: none; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+      width: 6px; height: 6px; border-radius: 50%; background: #f5e8d0; box-shadow: 0 0 0 2px #1f1a14a6; }
+    #teaRoom[data-walking] #teaAim { display: block; }
+    #teaSteps { display: none; position: absolute; left: var(--room-gutter); bottom: 124px;
+      grid-template-columns: repeat(3, 44px); gap: 4px; pointer-events: none; }
+    #teaSteps button { min-width: 44px; padding: 0; touch-action: none; border-color: #c4aa7d82; background: #241e18ed; }
+    #teaSteps button:first-child { grid-column: 2; }
+    #teaSteps button:nth-child(2) { grid-column: 1; }
+    @media (pointer: coarse) {
+      #teaRoom[data-walking] #teaSteps { display: grid; }
+    }
     @media (max-width: 570px) {
-      #teaRoom nav { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); width: 345px; bottom: max(12px, env(safe-area-inset-bottom)); }
+      #teaRoom nav { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); width: 345px; bottom: max(12px, env(safe-area-inset-bottom)); }
       #teaRoom button { padding-inline: 6px; }
     }
 </style>
@@ -3111,12 +3122,21 @@ body[data-seated="true"] #exploreHint{visibility:hidden;}
   <canvas id="scene" role="img" aria-label="3D 温馨书屋场景">你的浏览器暂不支持 3D 画布。</canvas>
   <div class="atmosphere" aria-hidden="true"></div>
   <section id="teaRoom" aria-label="山窗茶室" hidden>
-    <div id="teaSurface" aria-hidden="true"></div>
+    <div id="teaSurface" tabindex="-1" role="img" aria-label="茶室第一人称视角"></div>
+    <div id="teaAim" aria-hidden="true"></div>
     <header><button id="teaExit" type="button">‹ 返回书屋</button><h1>山窗茶室</h1></header>
+    <div id="teaSteps" role="group" aria-label="茶室触屏行走">
+      <button type="button" data-tea-move="forward" aria-label="向前">↑</button>
+      <button type="button" data-tea-move="left" aria-label="向左">←</button>
+      <button type="button" data-tea-move="backward" aria-label="向后">↓</button>
+      <button type="button" data-tea-move="right" aria-label="向右">→</button>
+    </div>
     <nav aria-label="茶室控制">
       <button id="teaOverview" type="button" aria-pressed="true">全景</button>
+      <button id="teaWalk" type="button" aria-pressed="false" title="自由行走（V）">行走</button>
       <button type="button" data-tea-seat="left" data-label="左座" aria-pressed="false">左座</button>
       <button type="button" data-tea-seat="right" data-label="右座" aria-pressed="false">右座</button>
+      <button id="teaDrink" type="button">喝茶</button>
       <button id="teaRead" type="button">打开书</button>
       <button id="teaShelf" type="button" aria-haspopup="dialog">书架</button>
       <button id="teaCompanions" type="button" aria-haspopup="dialog">共学</button>
