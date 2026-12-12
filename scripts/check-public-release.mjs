@@ -43,6 +43,12 @@ assert.equal(assets.record, undefined, 'Default record in scene manifest')
 const scene = JSON.parse(await readFile(resolve(out, 'bookstore/offline-assets.json'), 'utf8'))
 assert(scene.core.includes(assets.pdf.slice(2) + 'pdf.worker.min.mjs'))
 assert(scene.core.includes(assets.scenery.mountain.slice(2)))
+assert.match(assets.solitaryTerrace, /^\.\/media\/solitary-terrace-[a-f0-9]{12}\.mjs$/, 'Missing four-scene terrace module')
+const terracePath = assets.solitaryTerrace.slice(2)
+assert(scene.core.includes(terracePath), 'Terrace module must be available offline')
+const terrace = await readFile(resolve(out, 'bookstore', terracePath))
+assert.equal(terracePath, 'media/solitary-terrace-' + createHash('sha256').update(terrace).digest('hex').slice(0, 12) + '.mjs',
+  'Terrace module checksum differs')
 const variants = [assets.scenery, assets.sceneryMobile]
 const sceneryKeys = Object.keys(assets.scenery)
 const expectedKeys = ['mountain', 'aurora', 'forest', 'snow']

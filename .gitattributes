@@ -1,1 +1,2 @@
 published-works/* binary
+bookstore-source/archive/*.mjs -text

@@ -211,6 +211,9 @@ kbd {
 .published-works .book-button { min-height: 44px; }
 .published-works svg, .published-works small { flex: none; }
 .published-works small { margin-left: auto; white-space: nowrap; }
+.published-work { display: flex; flex-wrap: wrap; gap: 6px; }
+.published-work .book-button { flex: 1 1 16rem; min-width: 0; }
+.published-original { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
 .published-reader {
   width: min(1020px, calc(100% - 16px)); height: calc(100% - 16px);
   max-width: none; max-height: none; margin: auto; padding: 0;

@@ -60,6 +60,12 @@ test('HTML 内嵌 data:application/pdf', () => expectFail((out) =>
 test('.opus 唱片', () => expectFail((out) => writeFile(join(out, 'assets/record.opus'), 'x'), /Recording/))
 test('default-record-data', () => expectFail((out) =>
   appendFile(join(out, 'bookstore/index.html'), '<script id="default-record-data"></script>'), /default record/))
+test('露台缺少离线条目', () => expectFail(async (out) => {
+  const file = join(out, 'bookstore/offline-assets.json')
+  const manifest = JSON.parse(await readFile(file, 'utf8'))
+  manifest.core = manifest.core.filter(path => !path.startsWith('media/solitary-terrace-'))
+  await writeFile(file, JSON.stringify(manifest))
+}, /Terrace module must be available offline/))
 test('核心超限 (PUBLIC_CORE_LIMIT=1)', () => expectFail((out, env) => { env.PUBLIC_CORE_LIMIT = '1' }, /exceeds/))
 test('缺少发布元数据', () => expectFail((out) => rm(join(out, 'release-info.json')), /release-info\.json/))
 test('发布元数据与离线版本不一致', () => expectFail(async (out) => {

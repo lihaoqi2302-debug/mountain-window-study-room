@@ -13,6 +13,7 @@ import { createAmbience } from './audio.js';
 import { addSignage } from './signage.js';
 import { createPdfImporter } from './pdfimport.js';
 import publishedWorks from './published-works.json';
+import { originalPdfHref } from './original-pdf.ts';
 import { publishedBookmarkKey, readPublishedPage } from './published-bookmark.ts';
 import { sampleBookTransfer, heldBookPose } from './book-motion.js';
 import { createWalker } from './walking.js';
@@ -25,7 +26,14 @@ import { seasonalScenery } from './scenery-catalog.mjs';
 import { solarTermDecor } from './solar-terms.mjs';
 import { installStudyCompanion } from './study-companion.js';
 import { installTeaVisit } from './tea-visit.js';
+import { installTerraceVisit } from './terrace-visit.js';
+import { createLocalReading } from './local-reading.js';
+import { createPageCollection } from './page-collection.js';
 import { createRoomTimeLighting } from './room-time-lighting.js';
+
+const bookstoreSite = new URL('../', location.href).href;
+const originalWorks = () => __STUDY_COMPANION__ && window.__ASSETS__?.edition?.trial === true;
+const originalEarth = publishedWorks.find(work => work.id === 'earth-rebuilt');
 
 /* ================================================================== */
 /*  《地球 Online：一场轻盈的人生模拟》                                   */
@@ -132,7 +140,7 @@ const lensTarget = new THREE.Vector3();
 let bookRestPose = null;
 const bookHeldPose = heldBookPose();
 let props, walker, music;
-let studyCompanion, teaVisit, sharedEnvironment, applySharedEnvironment;
+let studyCompanion, teaVisit, terraceVisit, localReading, pageCollection, sharedEnvironment, applySharedEnvironment;
 let scenery,seatLook,seatRestore,shadowCache,timeLighting;
 const walkInput = {};
 const walkKeys = {KeyW:'forward', ArrowUp:'forward', KeyS:'backward', ArrowDown:'backward',
@@ -384,6 +392,7 @@ function applyBookTransfer(value) {
 function enterReading() {
   if (!book || !room) return;
   if (APP.state.mode !== 'explore') return;
+  const venue=teaVisit?.readingVenue() ?? terraceVisit?.readingVenue();
   if (APP.state.locomotion === 'walk') leaveWalk({ announce: false });
   APP.state.mode = 'transitioning';
   APP.state.pendingExit = false;
@@ -402,6 +411,7 @@ function enterReading() {
   renderer.domElement.style.cursor = 'default';
   setBodyMode('reading');
   teaVisit?.syncVisibility();
+  terraceVisit?.syncVisibility();
   toggleHelp(false);
   toggleToc(false);
   markRectDirty();
@@ -423,6 +433,16 @@ function enterReading() {
   applyBookMix(1);
   markFrameDirty();
   const pose = readingCameraPose();
+  if (venue) {
+    localReading=createLocalReading(venue,READING_CAMERA.base,bookCentre());
+    $('#btnSeatView').textContent='原地视角';
+    $('#btnCloseBook .read-bar__label-full').textContent='合上书本 · 返回原位';
+    APP.state.mode='reading';
+    updateReadingCamera(0);
+    book.setPaperFill?.(.30);
+    amb?.playOpen();
+    return;
+  }
   applyBookTransfer(0);
   applyBookMix(0);
   markFrameDirty();
@@ -465,6 +485,29 @@ function exitReading() {
   setBodyMode('explore');
   toggleToc(false);
   toggleHelp(false);
+  if (localReading) {
+    const {returnFocus}=localReading;
+    localReading=null;
+    $('#btnSeatView').textContent='沙发视角';
+    $('#btnCloseBook .read-bar__label-full').textContent='合上书本 · 退回书屋';
+    applyBookMix(0);
+    applyBookTransfer(0);
+    book.setPaperFill?.(.16);
+    camera.position.copy(APP.camera.savedPos);
+    camera.up.set(0,1,0);
+    camera.lookAt(APP.camera.savedLook);
+    camera.fov=APP.camera.savedFov;
+    camera.zoom=APP.camera.savedZoom;
+    camera.updateProjectionMatrix();
+    controls.target.copy(APP.camera.savedLook);
+    APP.state.mode='explore';
+    teaVisit?.syncVisibility();
+    terraceVisit?.syncVisibility();
+    returnFocus.focus({preventScroll:true});
+    amb?.playClose();
+    markFrameDirty();
+    return;
+  }
   if (fx) fx.setReadingMode(false);
   const pos = (APP.camera.savedPos || APP.camera.homePos).clone();
   const look = (APP.camera.savedLook || APP.camera.homeLook).clone();
@@ -544,7 +587,7 @@ function updateReadingTools() {
 function resetSeatView() {
   APP.state.readingOrbit.set(0, 0);
   fitReadingPage(false);
-  showToast('已回到沙发视角', 1600);
+  showToast(localReading?'已回到原地视角':'已回到沙发视角', 1600);
 }
 
 /** 适应页面：缩放与平移复位 */
@@ -687,6 +730,7 @@ function buildToc(outline = []) {
   if (!panel) return;
   const list = panel.querySelector('.toc-panel__list') || panel;
   list.innerHTML = '';
+  if (pageCollection && trialEdition()) list.append(pageCollection.section);
   const hasOutline = outline.length > 0;
   panel.classList.toggle('has-pdf-outline', hasOutline);
   panel.querySelector('.toc-panel__title').textContent = hasOutline ? '章节目录' : '目录';
@@ -744,6 +788,7 @@ function toggleToc(force) {
     btn.setAttribute('aria-expanded', String(next));
   }
   if (next) {
+    if (pageCollection?.section.isConnected) pageCollection.refresh();
     const active = panel.querySelector('.toc-item.is-active');
     if (active) active.scrollIntoView({ block: 'center', behavior: APP.state.reducedMotion ? 'instant' : 'smooth' });
     (active || $('#btnTocClose')).focus({preventScroll:true});
@@ -969,7 +1014,11 @@ function onWheel(ev) {
 }
 
 function onKeyDown(ev) {
-  if (APP.state.importing || ['loading','intro'].includes(APP.state.mode)) return;
+  if (pageCollection?.previewOpen || APP.state.importing || ['loading','intro'].includes(APP.state.mode)) return;
+  if (terraceVisit?.visible) {
+    terraceVisit.keydown(ev);
+    return;
+  }
   if (teaVisit?.visible) {
     teaVisit.keydown(ev);
     return;
@@ -982,7 +1031,10 @@ function onKeyDown(ev) {
     }
     return;
   }
-  if (shelfInspection?.key(ev)) { ev.preventDefault(); return; }
+  if (shelfInspection?.active) {
+    if (shelfInspection.key(ev)) ev.preventDefault();
+    return;
+  }
   if (!$('#sceneryPanel').hidden || !$('#musicPanel').hidden || !$('#helpPanel').hidden) {
     if (ev.key === 'Escape') {
       ev.preventDefault();
@@ -1610,6 +1662,15 @@ function activateBook(candidate, nextImporter = null, publishedWork = null) {
   book = candidate;
   importer = nextImporter;
   activePublishedWork = publishedWork;
+  const original = $('#readOriginalPdf');
+  const originalWork = publishedWork ?? (!nextImporter && originalWorks() ? originalEarth : null);
+  const originalHref = originalPdfHref(originalWork,bookstoreSite);
+  original.hidden = !originalHref;
+  if (originalHref) {
+    original.href = originalHref;
+    original.textContent = publishedWork ? '阅读原版 PDF' : '重建版 PDF';
+    original.setAttribute('aria-label','阅读《'+originalWork.title+'》原版 PDF（新标签页）');
+  } else original.removeAttribute('href');
   const bookmarkKey = publishedWork ? publishedBookmarkKey(publishedWork) : '';
   APP.state.pdfMode = Boolean(importer);
   APP.state.view = book.getView();
@@ -2000,6 +2061,7 @@ function wireCanvas() {
   el.addEventListener('webglcontextlost',event=>{
     event.preventDefault();APP.state.contextLost=true;clearWalkInput();
     teaVisit?.resetInput();
+    terraceVisit?.resetInput();
     const status=$('#graphicStatus');if(status){status.hidden=false;status.querySelector('p').textContent='画面暂时中断，正在等待图形恢复…';}
   });
   el.addEventListener('webglcontextrestored',()=>{
@@ -2271,7 +2333,8 @@ async function boot() {
     }
     markBoot('artwork-ready');
     const markBuild = profileBoot ? name => performance.mark('study-room-build:' + name) : undefined;
-    room = buildRoom(scene, { coverTexture, spineTexture: assets.spine, gallery, quality: APP.state.quality,reducedMotion:APP.state.reducedMotion,markBuild });
+    const publishedVolumes = originalWorks() ? publishedWorks.filter(work => originalPdfHref(work,bookstoreSite)) : [];
+    room = buildRoom(scene, { coverTexture, spineTexture: assets.spine, gallery, quality: APP.state.quality,reducedMotion:APP.state.reducedMotion,markBuild,publishedVolumes });
     markBoot('room-built');
     props = createInteractiveProps(scene,room);
     const sampleVolumes=[];room.root.traverse(o=>{if(o.userData.interaction?.startsWith('shelf-volume-'))sampleVolumes.push(o);});
@@ -2281,7 +2344,14 @@ async function boot() {
     document.addEventListener('click',ev=>{
       if(shelfInspection?.active && !ev.target.closest('#shelfInspection') && ev.target.closest('button')){ev.preventDefault();ev.stopImmediatePropagation();showToast('请先把手中的书放回书架');}
     },true);
-    shelfInspection=createShelfInspection({scene,camera,controls,volumes:sampleVolumes,onTake:()=>{
+    if (originalWorks()) {
+      const entry=$('#earthOriginalPdf');
+      entry.href=originalPdfHref(originalEarth,bookstoreSite);
+      entry.hidden=false;
+    }
+    shelfInspection=createShelfInspection({scene,camera,controls,volumes:sampleVolumes,
+      getOriginalPdf:volume=>originalPdfHref(publishedVolumes.find(work=>work.id===volume.userData.publishedWorkId),bookstoreSite),
+      onTake:()=>{
       if(APP.state.locomotion==='walk')leaveWalk({announce:false});
       APP.state.tourOn=false;controls.autoRotate=false;$('#btnTour')?.classList.remove('is-active');$('#btnTour')?.setAttribute('aria-pressed','false');
       $('#worldInteractionHint').hidden=true;pointerDown.active=false;
@@ -2294,7 +2364,7 @@ async function boot() {
         APP.state.tourOn=false;controls.autoRotate=false;$('#btnTour').setAttribute('aria-pressed','false');$('#btnTour').classList.remove('is-active');
         const center=new THREE.Vector3();sampleVolumes.forEach(v=>center.add(v.getWorldPosition(new THREE.Vector3())));center.divideScalar(sampleVolumes.length);
         goToView(center.clone().add(new THREE.Vector3(.05,.08,1.30)), center, 50);
-        showToast('中层五本布面精装书可以拿起 · 点击书脊查看，Esc 放回',5500);
+        showToast('点击中层书脊拿起藏书 · Esc 放回',5500);
       };
       locate();
     });
@@ -2308,6 +2378,9 @@ async function boot() {
         const saved = Number(localStorage.getItem(builtinBookmarkKey));
         if (Number.isInteger(saved) && saved >= 0 && saved < sources.length) builtinPage = saved;
       } catch {}
+    }
+    if (assets.solitaryTerrace && assets.edition?.trial && sources.length===6) {
+      pageCollection=createPageCollection({sources,currentPage:()=>book.getPages().active+1});
     }
     const firstBook = prepareBook(sources, BUILTIN_LABELS, builtinPage);
     await firstBook.waitForVisible();
@@ -2325,6 +2398,7 @@ async function boot() {
         publishedShelf: window.__ASSETS__.edition?.trial === true,
         getPublishedBook:()=>activePublishedWork?.id ?? null,
         getTeaPose:()=>teaVisit?.pose(),
+        getTerracePose:()=>terraceVisit?.getPose(),
         setTeaPeers:poses=>teaVisit?.setPeers(poses),
         getPublishedPosition:()=>APP.state.mode==='reading' && activePublishedWork
           ? { book:activePublishedWork.id, page:book.getPages().active + 1 } : null,
@@ -2341,7 +2415,8 @@ async function boot() {
       if (studyCompanion) {
         teaVisit = installTeaVisit({
           renderer, mainScene: scene, getState: () => APP.state,
-          canEnter: () => APP.state.mode === 'explore' && !APP.state.importing && !shelfInspection.active,
+          canEnter: () => APP.state.mode === 'explore' && !APP.state.importing && !shelfInspection.active
+            && !terraceVisit?.active && !terraceVisit?.loading,
           onEnter: teaScene => {
             leaveWalk({announce:false});
             clearReadingGesture();
@@ -2355,7 +2430,7 @@ async function boot() {
             APP.state.tourOn = false;
             $('#btnTour').classList.remove('is-active');
             $('#btnTour').setAttribute('aria-pressed', 'false');
-            studyCompanion.setSpace(teaScene);
+            studyCompanion.setSpace(teaScene,'tea');
           },
           onLeave: () => {
             studyCompanion.setSpace(null);
@@ -2372,6 +2447,38 @@ async function boot() {
           walkKeys,
         });
         if (teaVisit) room.door.userData.interaction = 'tea-room';
+        terraceVisit=installTerraceVisit({
+          renderer, mainScene:scene, cover:originalCover, getState:()=>APP.state,
+          canEnter:()=>APP.state.mode==='explore' && !APP.state.importing && !shelfInspection.active
+            && !teaVisit?.active && !teaVisit?.loading,
+          onEnter:terraceScene=>{
+            leaveWalk({announce:false});
+            clearReadingGesture();
+            setRoomTools(false);
+            toggleSceneryPanel(false);
+            toggleHelp(false);
+            closeMusicPanel();
+            setInteractionHover(null);
+            controls.enabled=false;
+            controls.autoRotate=false;
+            APP.state.tourOn=false;
+            $('#btnTour').classList.remove('is-active');
+            $('#btnTour').setAttribute('aria-pressed','false');
+            studyCompanion.setSpace(terraceScene,'terrace');
+          },
+          onLeave:()=>{
+            studyCompanion.setSpace(null);
+            controls.enabled=APP.state.locomotion==='orbit';
+            lastInteraction=performance.now();
+            shadowCache?.invalidate();
+          },
+          onRead:()=>{
+            if(!canReplaceBook()) return;
+            if(APP.state.pdfMode) void restoreBuiltinBook();
+            else enterReading();
+          },
+          toast:showToast, walkKeys,
+        });
       }
     }
     await scenery.ready;
@@ -2530,6 +2637,24 @@ function tick() {
   renderer.toneMappingExposure = APP.state.reducedMotion
     ? ROOM_EXPOSURE : ROOM_EXPOSURE * THREE.MathUtils.smoothstep(entryAge, 0, 900);
   teaVisit?.syncVisibility();
+  terraceVisit?.syncVisibility();
+  const terraceLighting=terraceVisit?.active && !sharedEnvironment
+    ? timeLighting?.sampleState(now,APP.state.reducedMotion) : null;
+  if (terraceVisit?.visible) {
+    studyCompanion.update(dt,now);
+    terraceVisit.render(dt,terraceLighting);
+    recordFrameStats();
+    return;
+  }
+  if (localReading && APP.state.mode==='reading') {
+    updateReadingCamera(dt);
+    book.update(animDt);
+    if (APP.state.pendingExit && !book.isTurning()) exitReading();
+    if (localReading) localReading.render(renderer,camera,book.root,terraceLighting);
+    studyCompanion?.update(dt,now);
+    recordFrameStats();
+    return;
+  }
   if (teaVisit?.visible) {
     studyCompanion.update(dt, now);
     teaVisit.render(dt);

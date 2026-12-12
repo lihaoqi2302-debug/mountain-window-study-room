@@ -8,6 +8,7 @@ import { validPose } from '../online/roomSession'
 import { focusPlantGrowth } from '../focus'
 import { useStudyRoomStore } from '../store/useStudyRoomStore'
 import publishedWorks from '../../bookstore-source/src/published-works.json'
+import { originalPdfHref } from '../../bookstore-source/src/original-pdf'
 import { publishedBookmarkKey, readPublishedPage } from '../../bookstore-source/src/published-bookmark'
 import { findPublishedWork, guideChapters, validPublishedPosition } from '../publishedReading'
 import type { PublishedPosition } from '../publishedReading'
@@ -271,14 +272,21 @@ export default function FormalRoom({ controls, identity, reader, onSceneOverlay,
   }
 
   function publishedBookButtons() {
-    return publishedWorks.map((work) => (
-      <button key={work.id} className="book-button" type="button" onClick={() => openPublishedWork(work)}>
-        <BookOpen size={16} aria-hidden />
-        <span>{work.title}</span>
-        <small>{work.pages === null ? '网页版'
-          : bookmarks[work.id] ? `读到第 ${bookmarks[work.id]} 页` : `${work.pages} 页`}</small>
-      </button>
-    ))
+    return publishedWorks.map((work) => {
+      const original = originalPdfHref(work, document.baseURI)
+      return <div className="published-work" key={work.id}>
+        <button className="book-button" type="button" onClick={() => openPublishedWork(work)} aria-label={work.title}>
+          <BookOpen size={16} aria-hidden />
+          <span>{work.title}</span>
+          <small>{work.pages === null ? '网页版'
+            : bookmarks[work.id] ? '续读第 ' + bookmarks[work.id] + ' 页' : '在书屋阅读'}</small>
+        </button>
+        {original && <a className="button subtle published-original" href={original} type="application/pdf"
+          target="_blank" rel="noopener noreferrer" aria-label={'阅读《' + work.title + '》原版 PDF（新标签页）'}>
+          阅读原版 PDF
+        </a>}
+      </div>
+    })
   }
 
   return (

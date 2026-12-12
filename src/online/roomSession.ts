@@ -50,7 +50,8 @@ export function validPose(value: unknown): value is Pose {
     && (y === undefined || Number.isFinite(y) && y >= -.1 && y <= 4)
     && Number.isFinite(yaw) && Math.abs(yaw) <= Math.PI * 2
     && (seat === undefined || seat === 'sofa' || seat === 'armchair' || seat === 'desk')
-    && (space === undefined || space === 'tea' && (seat === undefined || seat === 'armchair'))
+    && (space === undefined || space === 'tea' && (seat === undefined || seat === 'armchair')
+      || space === 'terrace' && seat === undefined)
     && (teaClaim === undefined || space === 'tea' && seat === 'armchair'
       && typeof teaClaim === 'string' && /^[a-f0-9]{16}$/.test(teaClaim))
 }

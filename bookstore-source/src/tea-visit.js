@@ -505,7 +505,21 @@ export function installTeaVisit({ renderer, mainScene, getState, canEnter, onEnt
   });
   surface.addEventListener('lostpointercapture', () => { drag = null; });
 
-  return { open, close, render, pose, setPeers, syncVisibility, keydown, resetInput,
+  function readingVenue() {
+    if (!room || !visible) return null;
+    stopWalking();
+    updateCamera(0,true);
+    const {camera,scene}=room;
+    return {scene,eye:camera.position.clone(),forward:camera.getWorldDirection(new THREE.Vector3()),
+      returnFocus:$('#teaRead'),draw(_time,paint) {
+        if (room.shadow.needsUpdate) renderer.shadowMap.needsUpdate=true;
+        paint();
+      }};
+  }
+
+  return { open, close, render, pose, setPeers, syncVisibility, keydown, resetInput, readingVenue,
+    get active() { return !!room; },
+    get loading() { return loading; },
     get visible() { return visible; },
     invalidateShadow() { if (room) room.shadow.needsUpdate = true; },
   };

@@ -7,7 +7,7 @@ export function createRoomTimeLighting({ room, scene, renderer, select, storage 
   let sampledMode;
   let sampledReducedMotion;
   let sampledAt = -Infinity;
-  let params = null;
+  let sampled = null;
   select.value = mode;
   select.addEventListener('change', () => {
     mode = select.value;
@@ -37,17 +37,20 @@ export function createRoomTimeLighting({ room, scene, renderer, select, storage 
   const reflection = room.windowPane.uniforms.night;
   let reflectionBefore;
 
-  return {
-    sample(now, reducedMotion) {
+  function sampleState(now, reducedMotion) {
       if (mode === 'legacy' || mode === 'night') return null;
       if (mode !== sampledMode || reducedMotion !== sampledReducedMotion || now - sampledAt >= 1000) {
-        params = sampleLighting(mode === 'auto' ? new Date() : null, { mode, reducedMotion }).params;
+        sampled = sampleLighting(mode === 'auto' ? new Date() : null, { mode, reducedMotion });
         sampledMode = mode;
         sampledReducedMotion = reducedMotion;
         sampledAt = now;
       }
-      return params;
-    },
+      return sampled;
+  }
+
+  return {
+    sampleState,
+    sample(now,reducedMotion) { return sampleState(now,reducedMotion)?.params ?? null; },
     apply(params) {
       for (const entry of scalars) {
         entry.value = entry.object[entry.key];

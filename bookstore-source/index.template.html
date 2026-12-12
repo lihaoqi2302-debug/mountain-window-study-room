@@ -421,6 +421,16 @@
         visibility 0s linear 300ms;
     }
 
+    .shelf-reading-options:not([hidden]) { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .shelf-reading-options button, .native-pdf-choice {
+      display: inline-flex; align-items: center; justify-content: center; min-height: 44px;
+      padding: 6px 12px; border: 1px solid #af9465; border-radius: 3px;
+      background: #282219; color: #f3e5c8; text-decoration: none; pointer-events: auto;
+    }
+    .native-pdf-choice[hidden] { display: none; }
+    .native-pdf-choice:focus-visible, .shelf-reading-options button:focus-visible { outline: 2px solid #dfba7b; outline-offset: 2px; }
+    #earthOriginalPdf { margin-top: 6px; align-self: flex-start; }
+    #readOriginalPdf { font-size: .78rem; white-space: nowrap; }
     #readUI button {
       pointer-events: auto;
     }
@@ -3077,6 +3087,38 @@ body[data-seated="true"] #exploreHint{visibility:hidden;}
     @media (max-width: 380px) and (pointer: coarse) {
       .read-camera-tools { max-width: calc(100vw - 24px); right: 12px; flex-wrap: wrap; justify-content: flex-end; }
     }
+    #localPageCollection { padding:10px 14px; border-bottom:1px solid var(--line); color:var(--ivory); }
+    #localPageCollection h3 { margin:0 0 6px; font-size:.9rem; color:var(--gold); }
+    #localPageCollection ul { padding:0; list-style:none; margin:4px 0 0; }
+    #localPageCollection li { display:flex; justify-content:space-between; gap:6px; }
+    #localPageCollection p { margin:4px 0; font-size:.78rem; }
+    #localPageCollection p:empty { display:none; }
+    #localPageCollection button, #pageCollectionPreview button { color:#f6ecd9; background:#2e271e; min-height:44px;
+      padding:5px 9px; border:1px solid #aa9165; border-radius:4px; }
+    #pageCollectionPreview { position:fixed; inset:0; margin:auto; width:min(720px,calc(100vw - 28px));
+      max-height:calc(100dvh - 24px); box-sizing:border-box; padding:12px;
+      background:#241f18; color:#f6ecd9; border:1px solid #a48453; border-radius:5px; overflow:auto; }
+    #pageCollectionPreview::backdrop { background:#13100de3; }
+    #pageCollectionPreview img { display:block; max-width:100%; margin:10px auto 0; }
+    #terraceRoom[hidden], #terraceRoom [hidden], #btnTerrace[hidden] { display: none; }
+    body[data-terrace-room] :is(.room-name,#brand,#roomMenu,#roomTools,#quickViews,.read-entry,#exploreHint,#seatedHint,#worldInteractionHint) { display:none; }
+    #terraceRoom { position:fixed; inset:0; z-index:19; pointer-events:none; color:#f6ecd9; }
+    #terraceSurface { position:absolute; inset:0; pointer-events:auto; touch-action:none; cursor:grab; }
+    #terraceRoom header { position:absolute; top:max(20px,env(safe-area-inset-top)); left:var(--room-gutter); display:flex; gap:8px; }
+    #terraceRoom h1 { position:absolute; top:max(76px,calc(env(safe-area-inset-top) + 60px)); left:var(--room-gutter);
+      margin:0; padding:8px 12px; border-radius:4px; background:#222820db;
+      font:500 clamp(19px,4vw,29px)/1.3 var(--serif-cn); }
+    #terraceRoom nav { position:absolute; left:var(--room-gutter); bottom:var(--room-foot);
+      width:min(500px,calc(100% - var(--room-gutter)*2)); padding:9px; box-sizing:border-box;
+      background:#232924ee; border:1px solid #b7a47a; border-radius:5px; }
+    #terraceRoom nav > div { display:flex; flex-wrap:wrap; gap:5px; margin-top:5px; }
+    #terracePosition { font-size:12px; margin:0 0 5px; }
+    #terraceRoom button { pointer-events:auto; min-height:44px; padding:0 9px; border-radius:3px; background:#34372d;
+      border:1px solid #a89771; color:#fff2d8; font:600 13px/1.2 var(--sans); }
+    #terraceRoom button:focus-visible { outline:2px solid #f5cd86; outline-offset:1px; }
+    #terraceRoom #terraceRead { color:#32251b; background:#e9cfa4; }
+    #terraceRoom[data-snow] h1 { background:#202a2ae8; }
+    #terraceRoom #terraceSteps button { touch-action:none; user-select:none; }
     #teaRoom[hidden], #teaShelf[hidden], #btnTeaRoom[hidden] { display: none; }
     body[data-tea-room] :is(.room-name, #brand, #roomTools, #roomMenu, #quickViews, .read-entry, #exploreHint, #seatedHint, #worldInteractionHint) { display: none; }
     #teaRoom { position: fixed; inset: 0; z-index: 19; pointer-events: none; color: #f5e9d0; }
@@ -3121,6 +3163,35 @@ body[data-seated="true"] #exploreHint{visibility:hidden;}
 
   <canvas id="scene" role="img" aria-label="3D 温馨书屋场景">你的浏览器暂不支持 3D 画布。</canvas>
   <div class="atmosphere" aria-hidden="true"></div>
+  <section id="terraceRoom" aria-labelledby="terraceName" hidden>
+    <div id="terraceSurface" aria-hidden="true"></div>
+    <header>
+      <button type="button" id="terraceExit">返回书屋</button>
+      <button type="button" id="terraceSnowBack" hidden>回露台</button>
+    </header>
+    <h1 id="terraceName">檐下露台</h1>
+    <nav aria-label="露台与雪窗控制">
+      <p id="terracePosition" role="status"></p>
+      <div id="terraceViews">
+        <button type="button" data-terrace-view="eave">檐下</button>
+        <button type="button" data-terrace-view="rail">栏边</button>
+        <button type="button" data-terrace-view="seat">坐下</button>
+      </div>
+      <div>
+        <button type="button" id="terraceSnowEntry">雪窗小廊</button>
+        <button type="button" id="terraceCurtain" aria-pressed="false" hidden>拉开木格帘</button>
+        <button type="button" id="terraceWalk" aria-pressed="false">自由行走</button>
+        <button type="button" id="terraceSnowSeat" hidden>雪窗坐下</button>
+        <button type="button" id="terraceRead">在此读书</button>
+      </div>
+      <div id="terraceSteps" aria-label="移动方向" hidden>
+        <button type="button" data-terrace-move="forward" aria-label="向前">前 ↑</button>
+        <button type="button" data-terrace-move="left" aria-label="向左">左 ←</button>
+        <button type="button" data-terrace-move="backward" aria-label="向后">后 ↓</button>
+        <button type="button" data-terrace-move="right" aria-label="向右">右 →</button>
+      </div>
+    </nav>
+  </section>
   <section id="teaRoom" aria-label="山窗茶室" hidden>
     <div id="teaSurface" tabindex="-1" role="img" aria-label="茶室第一人称视角"></div>
     <div id="teaAim" aria-hidden="true"></div>
@@ -3159,6 +3230,7 @@ body[data-seated="true"] #exploreHint{visibility:hidden;}
   <button id="roomMenu" inert type="button" aria-controls="roomTools" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 7h18 M3 12h18 M3 17h18"></path></svg>书屋工具</button>
   <nav id="roomTools" inert class="utility-nav" aria-label="体验控制">
     <button id="btnTeaRoom" class="chip" type="button" title="前往山窗茶室" hidden>
+    <button id="btnTerrace" type="button" hidden>露台</button>
       <span class="chip__icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zm13 1h2a2 2 0 0 1 0 4h-2M3 21h16M9 6V3m4 3V3"/></svg></span><span class="chip__label">茶室</span>
     </button>
     <select id="roomQuality" aria-label="书屋画质" title="切换画质会重新打开书屋">
@@ -3267,6 +3339,7 @@ body[data-seated="true"] #exploreHint{visibility:hidden;}
     <button id="btnRead" inert type="button">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 5.5c3.2-.6 6 .2 9 2.2 3-2 5.8-2.8 9-2.2v13c-3.5-.4-6.2.3-9 2-2.8-1.7-5.5-2.4-9-2z M12 8v12 M6 8.8l3 1 M15 9.8l3-1"></path></svg><span class="read-cta__label">翻开这本书</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 12h15 M14 7l5 5-5 5"></path></svg>
     </button>
+    <a id="earthOriginalPdf" class="native-pdf-choice" type="application/pdf" target="_blank" rel="noopener noreferrer" aria-label="阅读《地球 Online》重建版原版 PDF（新标签页）" hidden>重建版 PDF</a>
   </div>
 
   <div id="readUI" inert>
@@ -3277,6 +3350,7 @@ body[data-seated="true"] #exploreHint{visibility:hidden;}
       </div>
       <span class="read-meta__rule" aria-hidden="true"></span>
       <span id="readPage">第 01 页 / 共 34 页</span>
+      <a id="readOriginalPdf" class="native-pdf-choice" type="application/pdf" target="_blank" rel="noopener noreferrer" hidden>阅读原版 PDF</a>
     </div>
 
     <button id="btnExit" type="button" aria-label="退出阅读">

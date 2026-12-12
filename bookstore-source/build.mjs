@@ -423,7 +423,7 @@ function composeHtml(templateHtml, assets, bundle, vendor) {
   const assetsJson = JSON.stringify({
     pages: assets.pages, cover: assets.cover, spine: assets.spine, scenery: assets.scenery,
     sceneryMobile: assets.sceneryMobile, artworks: assets.artworks, pdf: assets.pdf, record: assets.record,
-    edition: assets.edition, teaRoom: assets.teaRoom,
+    edition: assets.edition, teaRoom: assets.teaRoom, solitaryTerrace: assets.solitaryTerrace,
   });
   // 注入脚本：先定义素材，再执行应用 bundle
   const assetsScript = `<script>window.__ASSETS__ = ${escapeInlineScript(assetsJson)};</script>`;
@@ -531,6 +531,14 @@ async function main() {
       minify: true, target: ['chrome110', 'safari16.4'], write: false,
     });
     assets.teaRoom = await emitMedia('tea-room.mjs', teaRoom.outputFiles[0].contents);
+    if (PROFILE.edition === 'public' || process.env.BOOKSTORE_LOCAL_TERRACE === '1') {
+      const geometry = await readFile(path.join(ROOT, 'archive/solitary-terrace-1e02c74c666b.mjs'));
+      const digest = createHash('sha256').update(geometry).digest('hex');
+      if (digest !== '1e02c74c666b35a3a8b24e5fcc2cf4861da9bbaa4e4197c6ab3b8431ca22faf9') {
+        throw new BuildError('露台归档模型的 SHA-256 不匹配');
+      }
+      assets.solitaryTerrace = await emitMedia('solitary-terrace.mjs',geometry);
+    }
     await writeFile(path.join(releaseDir, 'offline-assets.json'), JSON.stringify(groups, null, 2));
   }
   console.log(`[build] 模板：${rel(TEMPLATE_FILE)}（${formatBytes(Buffer.byteLength(templateHtml, 'utf8'))}）`);

@@ -3,12 +3,13 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BOOK_TITLES } from './shelf-books.js';
 
-// Full bindings only for the five experimental volumes. Dimensions remain metres.
-export function createBoundVolume(v,index){
+// Full bindings for the individually inspectable volumes. Dimensions are in metres.
+export function createBoundVolume(v,index,work){
  const root=new THREE.Group();root.name=`sample-volume-${index}`;
  root.position.fromArray(v.p);root.rotation.fromArray([...v.r,'XYZ']);
- const title=BOOK_TITLES[(v.cell-1)%BOOK_TITLES.length];
+ const title=work?.title??BOOK_TITLES[(v.cell-1)%BOOK_TITLES.length];
  Object.assign(root.userData,{interaction:`shelf-volume-${index}`,title,binding:'rounded-back sewn cloth',detailRevision:2});
+ if (work) root.userData.publishedWorkId=work.id;
  const color=['#46574b','#794f3c','#3f4f61','#a28c67','#635064'][index%5];
  let seed=1427+index*71;const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
  const canvas=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return [c,c.getContext('2d')];};
@@ -35,7 +36,8 @@ export function createBoundVolume(v,index){
    if(spine){for(const y of [105,122,830,847]){ctx.beginPath();ctx.moveTo(27,y);ctx.lineTo(c.width-27,y);ctx.stroke();}}
    else {ctx.strokeRect(32,40,c.width-64,944);ctx.globalAlpha=.45;ctx.strokeRect(40,48,c.width-80,928);ctx.globalAlpha=1;}
    const chars=[...title];const size=Math.min(spine?38:58,500/chars.length);
-   ctx.font=`${size}px SimSun,serif`;chars.forEach((ch,i)=>ctx.fillText(ch,c.width/2,445+(i-(chars.length-1)/2)*(size+16)));
+   const spacing=work?Math.min(size+16,635/chars.length):size+16;
+   ctx.font=`${size}px SimSun,serif`;chars.forEach((ch,i)=>ctx.fillText(ch,c.width/2,445+(i-(chars.length-1)/2)*spacing));
    ctx.font=`${spine?15:17}px Georgia`;ctx.fillText('PRIVATE LIBRARY',c.width/2,spine?902:878);
    if(!spine){ctx.beginPath();ctx.moveTo(c.width/2-25,780);ctx.lineTo(c.width/2+25,780);ctx.stroke();}
   };

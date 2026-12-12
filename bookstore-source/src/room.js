@@ -95,7 +95,7 @@ function glowSprite(texture, color, scale, opacity = 0.85) {
 /*  main build                                                         */
 /* ------------------------------------------------------------------ */
 
-export function buildRoom(scene, { coverTexture, quality = 'high', reducedMotion = false, gallery = {}, markBuild }) {
+export function buildRoom(scene, { coverTexture, quality = 'high', reducedMotion = false, gallery = {}, markBuild, publishedVolumes = [] }) {
   let reduceMotion=reducedMotion;
   const rnd = TX.mulberry32(20261115);
   const root = new THREE.Group();
@@ -1152,9 +1152,12 @@ export function buildRoom(scene, { coverTexture, quality = 'high', reducedMotion
 
     S.flush();
     // Only one reachable row in the left rear case gets individual bindings.
-    const sample = caseIndex===0 ? volumes.filter(v=>v.p[1]>1.04 && v.p[1]<1.40 && Math.abs(v.r[2])<.001).sort((a,b)=>Math.abs(a.p[0])-Math.abs(b.p[0])).slice(0,5).sort((a,b)=>a.p[0]-b.p[0]) : [];
-    const sampleSet=new Set(sample);
+    const reachable = caseIndex===0 ? volumes.filter(v=>v.p[1]>1.04 && v.p[1]<1.40 && Math.abs(v.r[2])<.001).sort((a,b)=>Math.abs(a.p[0])-Math.abs(b.p[0])) : [];
+    const sample = reachable.slice(0,5).sort((a,b)=>a.p[0]-b.p[0]);
+    const newWorks = reachable.slice(5,5+publishedVolumes.length);
+    const sampleSet=new Set([...sample,...newWorks]);
     sample.forEach((v,i)=>S.group.add(createBoundVolume(v,i)));
+    newWorks.forEach((v,i)=>S.group.add(createBoundVolume(v,5+i,publishedVolumes[i])));
     S.group.add(createShelfBooks(volumes.filter(v=>!sampleSet.has(v)),BM,atlas));
     S.group.userData.shelfStats={quality,volumes:volumes.length,displayLevel,titleCount:atlas.titleCount};
     bookcases.push(S.group);
